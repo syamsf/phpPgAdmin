@@ -9,6 +9,7 @@ require_once(__DIR__ . '/VaultAuth.php');
 require_once(__DIR__ . '/VaultAudit.php');
 require_once(__DIR__ . '/VaultUsers.php');
 require_once(__DIR__ . '/VaultServers.php');
+require_once(__DIR__ . '/VaultFolders.php');
 require_once(__DIR__ . '/VaultCredentials.php');
 require_once(__DIR__ . '/VaultFormat.php');
 require_once(__DIR__ . '/VaultConnect.php');
@@ -32,6 +33,8 @@ class Vault {
 	public $users;
 	/** @var VaultServers */
 	public $servers;
+	/** @var VaultFolders */
+	public $folders;
 	/** @var VaultCredentials */
 	public $creds;
 	/** @var VaultIdentity|null */
@@ -51,6 +54,7 @@ class Vault {
 		$vault->audit = new VaultAudit($vault->db);
 		$vault->users = new VaultUsers($vault->db, $vault->audit);
 		$vault->servers = new VaultServers($vault->db, $vault->audit);
+		$vault->folders = new VaultFolders($vault->db, $vault->audit);
 		$vault->creds = new VaultCredentials($vault->db, $vault->crypto, $vault->audit);
 
 		// Mirror the env servers into the table and add the UI ones, before
@@ -60,6 +64,8 @@ class Vault {
 			$vault->servers->syncEnv($envServers, VaultStore::now());
 			$conf['servers'] = $vault->servers->confServers($envServers, $vault->config['ui_defaults'],
 				!empty($vault->config['servers_allow_ui']));
+			// Folder id => name, by name; empty: no folders (srv_groups apply).
+			$conf['server_folders'] = $vault->folders->names();
 		} catch (PDOException $e) {
 			throw new VaultError('The vault database failed: ' . $e->getMessage(), 0, $e);
 		}

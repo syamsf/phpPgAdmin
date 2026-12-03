@@ -127,16 +127,22 @@ class VaultServers {
 
 	/**
 	 * The $conf['servers'] list for this request: the env entries as given,
-	 * at their own indexes, with 'key' and 'source' => 'env'; then each
+	 * at their own indexes, with 'key', 'source' => 'env' and 'folder_id'
+	 * (int, or null at the top level); then each
 	 * active UI server, appended after the highest index. With $withUi
 	 * false (SERVERS_ALLOW_UI=false) the UI servers are left out: they
 	 * leave the tree and their logins stop working, but their rows stay.
 	 */
 	public function confServers(array $confServers, array $uiDefaults, bool $withUi = true): array {
 		$keys = self::envKeys($confServers);
+		$folders = array();
+		foreach ($this->db->query('SELECT "key", folder_id FROM servers WHERE folder_id IS NOT NULL')->fetchAll(PDO::FETCH_NUM) as $row) {
+			$folders[(string)$row[0]] = (int)$row[1];
+		}
 		$out = array();
 		foreach ($confServers as $i => $server) {
-			$out[$i] = $server + array('key' => $keys[$i], 'source' => 'env');
+			$out[$i] = $server + array('key' => $keys[$i], 'source' => 'env',
+				'folder_id' => isset($folders[$keys[$i]]) ? $folders[$keys[$i]] : null);
 		}
 		if (!$withUi) {
 			return $out;
@@ -153,6 +159,7 @@ class VaultServers {
 				'pgbouncer' => (bool)$row['pgbouncer'],
 				'key' => $row['key'],
 				'source' => 'ui',
+				'folder_id' => $row['folder_id'] === null ? null : (int)$row['folder_id'],
 			) + $uiDefaults;
 		}
 		return $out;

@@ -167,6 +167,14 @@
 		}
 		if (node.loading && !opts.reload) return node.loadPromise;
 		if (node.children === null || opts.reload) return this.load(node);
+		if (node.restorePending) {
+			// A folder that came closed with the tree: open what was open in it.
+			node.restorePending = false;
+			var self = this;
+			return Promise.all(node.children.filter(function (c) {
+				return c.data.src && self.open[c.key];
+			}).map(function (c) { return self.expand(c, { restoring: true }); }));
+		}
 		return Promise.resolve();
 	};
 
@@ -238,7 +246,13 @@
 			});
 	};
 
-	Tree.prototype.fill = function (node, items) {
+	/**
+	 * Builds node's children from tree XML elements. With deferOpen (a
+	 * server folder filled with the tree, still closed) the branches
+	 * remembered as open are not opened (fetched) now, but when the folder
+	 * opens: see expand().
+	 */
+	Tree.prototype.fill = function (node, items, deferOpen) {
 		var self = this;
 		while (node.group.firstChild) node.group.removeChild(node.group.firstChild);
 		node.children = [];
@@ -263,7 +277,16 @@
 			node.children.push(child);
 			node.group.appendChild(child.li);
 			if (self.selectedKey === child.key) self.select(child);
-			if (data.src && self.open[child.key]) {
+			// A branch that came with its children (a server folder): fill it
+			// now, so the filter and reveal see them and opening it fetches nothing.
+			var nested = [];
+			for (var c = el.firstChild; c; c = c.nextSibling) {
+				if (c.nodeType === 1 && c.nodeName === 'tree') nested.push(c);
+			}
+			if (data.src && nested.length) pending.push(self.fill(child, nested, !self.open[child.key]));
+			if (data.src && self.open[child.key] && deferOpen) {
+				node.restorePending = true;
+			} else if (data.src && self.open[child.key]) {
 				pending.push(self.expand(child, { restoring: true }));
 			} else if (data.src && self.expandWhenBranch === child.key) {
 				// A server clicked before logging in has a branch now: open it.
@@ -378,7 +401,8 @@
 		});
 	};
 
-	/* Filter: only looks at branches that have been loaded. */
+	/* Filter: only looks at branches that have been loaded (server folders
+	   come loaded with the tree). */
 	Tree.prototype.setFilter = function (text) {
 		this.filterText = (text || '').trim().toLowerCase();
 		this.applyFilter();
@@ -510,6 +534,13 @@
 				});
 				if (best) return step(best.n, best.f.depth, guard + 1);
 				if (folder) return step(folder, depth, guard + 1);
+				// A server folder: its children came with the tree, so look in them.
+				var holder = null;
+				node.children.forEach(function (c) {
+					if (holder || !c.children) return;
+					if (c.children.some(function (k) { var g = fit(k); return g && g.depth > depth; })) holder = c;
+				});
+				if (holder) return step(holder, depth, guard + 1);
 			});
 		}
 		return Promise.resolve(step(this.root, 0, 0));

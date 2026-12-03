@@ -25,6 +25,9 @@ class VaultAudit {
 	const SERVER_ADDED = 'server_added';
 	const SERVER_CHANGED = 'server_changed';
 	const SERVER_DELETED = 'server_deleted';
+	const FOLDER_ADDED = 'folder_added';
+	const FOLDER_CHANGED = 'folder_changed';
+	const FOLDER_DELETED = 'folder_deleted';
 
 	private $db;
 

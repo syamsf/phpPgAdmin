@@ -1559,6 +1559,334 @@ def test_servers_allow_ui_off():
     check(key not in c.get("servers_admin.php")[1], "the UI server wasn't deleted with SERVERS_ALLOW_UI=false")
 
 
+# --- Server folders: VaultFolders, the tree and the Servers page
+
+FOLDERS_BOOT = 'require_once "./classes/vault/VaultFolders.php"; $folders = new VaultFolders($db, $audit); '
+
+
+def make_folder(name, service="app"):
+    """Adds a folder straight in the vault; returns its id. A page load
+    first, so the env servers are mirrored into the vault."""
+    if service == "app":
+        who(uniq("sync")).get("intro.php")
+    return int(vault_php(FOLDERS_BOOT + 'echo $folders->add(%s, "test");' % php_str(name), service=service))
+
+
+def put_in_folder(key, fid, service="app"):
+    vault_php(FOLDERS_BOOT + '$folders->assign(%s, %s, "test");' % (php_str(key), "null" if fid is None else int(fid)),
+              service=service)
+
+
+def drop_all_folders(service="app"):
+    vault_php('$db->exec("DELETE FROM server_folders");', service=service)
+
+
+def tree_xml(c, **params):
+    import xml.etree.ElementTree as ET
+    text = c.get("servers.php", action="tree", **params)[1]
+    return ET.fromstring(text.encode("utf-8"))
+
+
+def root_texts(top):
+    return [e.get("text") for e in top]
+
+
+def folder_el(top, name):
+    for e in top:
+        if e.get("text") == name:
+            return e
+    return None
+
+
+@test
+def test_folder_tree_groups_servers():
+    drop_all_folders()
+    name = "F-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        put_in_folder("test", fid)
+        put_in_folder("scoped", fid)
+        top = tree_xml(who(uniq("alice"), "dba"))
+        el = folder_el(top, name)
+        check(el is not None, "no folder %s at the root: %r" % (name, root_texts(top)))
+        inside = [e.get("text") for e in el]
+        check("Test" in inside and "Scoped" in inside, "the folder holds %r" % inside)
+        check("Tls" in root_texts(top), "Tls isn't at the root: %r" % root_texts(top))
+        check("Test" not in root_texts(top) and "Scoped" not in root_texts(top), "a filed server is also at the root: %r" % root_texts(top))
+        check(root_texts(top).index(name) < root_texts(top).index("Tls"), "folders don't come first: %r" % root_texts(top))
+        check("folder=%d" % fid in (el.get("src") or ""), "the folder has no branch url: %r" % el.attrib)
+        # A per-database server stays one node with its databases under it.
+        scoped = [e for e in el if e.get("text") == "Scoped"][0]
+        check("dbserver=" in (scoped.get("src") or ""), "Scoped isn't a per-database group: %r" % scoped.attrib)
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_empty_folder_shown():
+    drop_all_folders()
+    name = "Empty-" + uuid.uuid4().hex[:6]
+    make_folder(name)
+    try:
+        c = who(uniq("alice"), "dba")
+        el = folder_el(tree_xml(c), name)
+        check(el is not None, "the empty folder isn't in the tree")
+        kids = list(el)
+        check(len(kids) == 1 and not kids[0].get("action") and not kids[0].get("src"),
+              "an empty folder should hold one placeholder: %r" % [k.attrib for k in kids])
+        check(name in flat(c.get("servers.php")[1]), "the empty folder isn't on the Servers page")
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_servers_page_folder_view():
+    drop_all_folders()
+    name = "View-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        put_in_folder("test", fid)
+        c = who(uniq("alice"), "dba")
+        page = flat(c.get("servers.php", folder=str(fid))[1])
+        check('Servers in folder "%s"' % name in page, "no folder title: %s" % page[-400:])
+        check("Test" in page and "Tls" not in page, "folder view lists: %s" % page[-400:])
+        page = c.get("servers.php")[1]
+        check('servers.php?folder=%d' % fid in page, "the Servers page doesn't link the folder")
+        text = flat(page)
+        check("Servers not in a folder" in text and "Tls" in text, "no unfiled servers list: %s" % text[-400:])
+        unfiled = text[text.index("Servers not in a folder"):]
+        check("Test" not in unfiled.replace("Tls", ""), "Test is listed outside its folder: %s" % unfiled[:300])
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_servers_page_folder_count():
+    drop_all_folders()
+    name = "Cnt-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        put_in_folder("scoped", fid)
+        page = who(uniq("alice"), "dba").get("servers.php")[1]
+        row = re.search(r'<tr[^>]*>(?:(?!</tr>).)*folder=%d(?:(?!</tr>).)*</tr>' % fid, page, re.S)
+        check(row, "no row for the folder")
+        cells = re.findall(r'<td[^>]*>(.*?)</td>', row.group(0), re.S)
+        check(flat(cells[-1]).strip() == "1", "a per-database server counts as %r servers" % flat(cells[-1]).strip())
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_folder_name_is_escaped():
+    drop_all_folders()
+    name = '<b>"Q" & co</b> ' + uuid.uuid4().hex[:4]
+    fid = make_folder(name)
+    try:
+        put_in_folder("test", fid)
+        c = who(uniq("alice"), "dba")
+        check(folder_el(tree_xml(c), name) is not None, "the folder's text isn't the raw name")
+        page = c.get("servers.php")[1]
+        check("&lt;b&gt;" in page and '<b>"Q"' not in page, "the name isn't escaped on the Servers page")
+        page = c.get("servers.php", folder=str(fid))[1]
+        check("&lt;b&gt;" in page and '<b>"Q"' not in page, "the name isn't escaped in the folder view")
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_stale_folder_id():
+    drop_all_folders()
+    make_folder("Some-" + uuid.uuid4().hex[:6])
+    try:
+        c = who(uniq("alice"), "dba")
+        for fid in ("999999", "abc", "1 OR 1=1"):
+            status, page = c.get("servers.php", folder=fid)
+            check(status == 200, "folder=%r answered HTTP %s" % (fid, status))
+            check("That folder no longer exists." in flat(page), "no not-found message for folder=%r" % fid)
+            top = tree_xml(c, folder=fid)
+            check(all(not e.get("action") for e in top), "tree for folder=%r lists servers: %r" % (fid, root_texts(top)))
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_no_folders_tree_unchanged():
+    drop_all_folders()
+    c = who(uniq("alice"), "dba")
+    top = tree_xml(c)
+    check(all(len(list(e)) == 0 for e in top), "a node has nested children without folders")
+    for name in ("Test", "Scoped", "Tls"):
+        check(name in root_texts(top), "%s isn't at the root: %r" % (name, root_texts(top)))
+    check("Servers not in a folder" not in flat(c.get("servers.php")[1]), "the Servers page talks about folders without any")
+
+
+# --- Server folders on servers_admin.php
+
+def folder_post(c, action, **fields):
+    """Posts like the page: the list first (for the token), then the POST."""
+    srv_get(c)
+    return c.post("servers_admin.php", dict(fields, action=action))[1]
+
+
+def folder_ids():
+    return json.loads(vault_php(FOLDERS_BOOT + 'echo json_encode((object) $folders->names());') or "{}")
+
+
+def folder_id_of(name):
+    for fid, n in folder_ids().items():
+        if n == name:
+            return int(fid)
+    return None
+
+
+def server_folder(key, service="app"):
+    out = vault_php('$st = $db->prepare("SELECT folder_id FROM servers WHERE \\"key\\" = ?"); $st->execute(array(%s)); '
+                    'echo json_encode($st->fetchColumn());' % php_str(key), service=service)
+    return json.loads(out)
+
+
+def select_for(page, key):
+    """The Folder <select> of a server's row on the list."""
+    m = re.search(r'<form[^>]*>(?:(?!</form>).)*name="key" value="%s"(?:(?!</form>).)*</form>' % re.escape(key), page, re.S)
+    return m.group(0) if m and 'name="folder"' in m.group(0) else None
+
+
+@test
+def test_folder_admin_add_rename_delete():
+    drop_all_folders()
+    admin = boss()
+    name = "Adm-" + uuid.uuid4().hex[:6]
+    page = folder_post(admin, "addfolder", name="  %s  " % name)
+    check('Folder "%s" added.' % name in flat(page), "no added message: %s" % flat(page)[-300:])
+    fid = folder_id_of(name)
+    check(fid is not None, "the folder wasn't stored")
+    row = re.search(r'<tr[^>]*>(?:(?!</tr>).)*%s(?:(?!</tr>).)*</tr>' % re.escape(name), page, re.S)
+    check(row and re.search(r'>\s*0\s*<', row.group(0)), "no count 0 in the folder row: %r" % (row and flat(row.group(0))))
+    page = folder_post(admin, "addfolder", name=name.upper())
+    check("There is already a folder with that name." in flat(page), "a case-only duplicate was accepted")
+    page = folder_post(admin, "addfolder", name="   ")
+    check("A folder name needs 1 to 100 characters." in flat(page), "an empty name was accepted")
+    form = srv_get(admin, action="renamefolder", folder=str(fid))
+    check('value="%s"' % name in form and "dorenamefolder" in form, "no rename form")
+    new = "Adm2-" + uuid.uuid4().hex[:6]
+    page = folder_post(admin, "dorenamefolder", folder=str(fid), name=new)
+    check('Folder renamed to "%s".' % new in flat(page), "no renamed message: %s" % flat(page)[-300:])
+    put_in_folder("test", fid)
+    confirm = srv_get(admin, action="deletefolder", folder=str(fid))
+    check('Delete folder "%s"? Its servers move to the top level. No server or login is deleted.' % new in flat(confirm),
+          "no delete confirmation: %s" % flat(confirm)[-300:])
+    check(folder_id_of(new) == fid, "the confirmation page deleted the folder")
+    page = folder_post(admin, "dodeletefolder", folder=str(fid))
+    check('Folder "%s" deleted. Its servers are now at the top level.' % new in flat(page), "no deleted message")
+    check(folder_id_of(new) is None, "the folder is still there")
+    check(server_folder("test") is None, "Test is still in a folder")
+    check(server_row("test") is not None, "the server went with the folder")
+    page = folder_post(admin, "dodeletefolder", folder=str(fid))
+    check("That folder no longer exists." in flat(page), "deleting twice didn't say not found")
+
+
+@test
+def test_folder_admin_move_env_server():
+    drop_all_folders()
+    admin = boss()
+    name = "Mv-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        page = folder_post(admin, "setfolder", key="tls", folder=str(fid))
+        check('"Tls" moved to folder "%s".' % name in flat(page), "no moved message: %s" % flat(page)[-300:])
+        sel = select_for(page, "tls")
+        check(sel and re.search(r'<option value="%d" selected' % fid, sel), "the Tls row doesn't show its folder: %r" % sel)
+        top = tree_xml(who(uniq("alice"), "dba"))
+        check("Tls" in [e.get("text") for e in folder_el(top, name)], "Tls isn't in the folder in the tree")
+        page = folder_post(admin, "setfolder", key="tls", folder="")
+        check('"Tls" is no longer in a folder.' in flat(page), "no unfiled message: %s" % flat(page)[-300:])
+        check(server_folder("tls") is None, "Tls is still in the folder")
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_folder_on_server_form():
+    drop_all_folders()
+    drop_servers("fold-ui", "fold-bad")
+    admin = boss()
+    name = "Form-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        form = srv_get(admin, action="add")
+        check('name="folder_id"' in form and name in form, "no Folder field on the add form")
+        add_server(admin, "fold-ui", folder_id=str(fid))
+        check(server_folder("fold-ui") == fid, "the new server isn't in the folder")
+        form = srv_get(admin, action="edit", key="fold-ui")
+        check(re.search(r'<option value="%d" selected' % fid, form), "the edit form doesn't show the folder")
+        page = srv_post(admin, "save", server_fields("fold-ui", folder_id=""), key="fold-ui")
+        check(server_folder("fold-ui") is None, "saving with no folder kept it in the folder")
+        page = srv_post(admin, "save", server_fields("fold-bad", host="db", port="5433", folder_id="999999"))
+        check("That folder no longer exists." in flat(page), "an unknown folder was accepted: %s" % flat(page)[-300:])
+        check(server_row("fold-bad") is None, "the server was added with an unknown folder")
+    finally:
+        drop_servers("fold-ui", "fold-bad")
+        drop_all_folders()
+
+
+@test
+def test_folder_admin_get_changes_nothing():
+    drop_all_folders()
+    admin = boss()
+    name = "Get-" + uuid.uuid4().hex[:6]
+    fid = make_folder(name)
+    try:
+        admin.get("servers_admin.php", action="dodeletefolder", folder=str(fid))
+        admin.get("servers_admin.php", action="setfolder", key="tls", folder=str(fid))
+        admin.get("servers_admin.php", action="addfolder", name="Via-GET")
+        admin.get("servers_admin.php", action="dorenamefolder", folder=str(fid), name="Renamed-GET")
+        check(folder_id_of(name) == fid, "a GET deleted or renamed the folder")
+        check(server_folder("tls") is None, "a GET moved Tls")
+        check(folder_id_of("Via-GET") is None, "a GET added a folder")
+        c = who(uniq("alice"), "dba")
+        status, _ = c.get("servers_admin.php", action="renamefolder", folder=str(fid))
+        check(status == 403, "a non-admin got HTTP %s for the rename form" % status)
+        status, _ = c.post("servers_admin.php", {"action": "addfolder", "name": "Nope"})
+        check(status == 403, "a non-admin POST got HTTP %s" % status)
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_folder_admin_escapes_name():
+    drop_all_folders()
+    admin = boss()
+    name = "<i>x</i> " + uuid.uuid4().hex[:4]
+    fid = make_folder(name)
+    try:
+        esc = html.escape(name, quote=True)
+        page = srv_get(admin)
+        check("<i>x</i>" not in page, "the raw name is in the list")
+        check(esc in page or esc.replace("&#x27;", "&#039;") in page, "the escaped name isn't in the list")
+        sel = select_for(page, "tls")
+        check(sel and "&lt;i&gt;x&lt;/i&gt;" in sel, "the server-row select doesn't escape the name: %r" % sel)
+        form = srv_get(admin, action="renamefolder", folder=str(fid))
+        check("&lt;i&gt;x&lt;/i&gt;" in form and "<i>x</i>" not in form, "the rename form doesn't escape the name")
+    finally:
+        drop_all_folders()
+
+
+@test
+def test_folder_actions_not_gated_by_allow_ui():
+    """The local-mode app runs with SERVERS_ALLOW_UI=false: folders still work."""
+    c = admin_client()
+    drop_all_folders(service="app_local")
+    name = "Off-" + uuid.uuid4().hex[:6]
+    page = folder_post(c, "addfolder", name=name)
+    check('Folder "%s" added.' % name in flat(page), "adding a folder failed with UI servers off: %s" % flat(page)[-300:])
+    fid = int(json.loads(vault_php(FOLDERS_BOOT + 'echo json_encode(array_search(%s, $folders->names(), true));' % php_str(name),
+                                   service="app_local")))
+    page = folder_post(c, "setfolder", key="test", folder=str(fid))
+    check('"Test" moved to folder' in flat(page), "moving an env server failed with UI servers off: %s" % flat(page)[-300:])
+    check(server_folder("test", service="app_local") == fid, "Test isn't in the folder")
+    drop_all_folders(service="app_local")
+
+
 def main(sso_base, local_base, strict_base, filter=None):
     global SSO, LOCAL, STRICT
     SSO, LOCAL, STRICT = sso_base, local_base, strict_base

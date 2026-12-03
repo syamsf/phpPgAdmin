@@ -58,6 +58,12 @@ python3 vault.py "http://127.0.0.1:$PPA_PORT" "http://127.0.0.1:$PPA_LOCAL_PORT"
 # Headless Chrome checks of the JavaScript side (needs Node and Chrome; run
 # "npm ci --prefix tests/browser" once). CHROME points at the browser binary.
 if [ "${BROWSER:-0}" = 1 ]; then
+	# shell.mjs checks the tree's server folders on this one: Tls in "Browser folder".
+	compose exec -T app php -r 'chdir("/var/www/html"); $conf = array(); include "./conf/config.inc.php";
+		require_once "./classes/vault/Vault.php"; $config = VaultConfig::fromConf($conf);
+		$db = VaultStore::open($config["db_path"]); $f = new VaultFolders($db, new VaultAudit($db));
+		$id = array_search("Browser folder", $f->names(), true); if ($id === false) $id = $f->add("Browser folder", "test");
+		$f->assign("tls", $id, "test");' || status=1
 	for t in shell.mjs editor.js grid.js dialog.mjs vault.mjs; do
 		echo "== browser/$t"
 		node "browser/$t" "http://127.0.0.1:$PPA_PORT/" || status=1

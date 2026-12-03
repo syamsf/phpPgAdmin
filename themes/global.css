@@ -1967,6 +1967,21 @@ a.vault-button:focus-visible {
 	display: inline;
 	margin: 0;
 }
+/* Server folders on the Servers admin page */
+.vault-folders {
+	margin-bottom: 20px;
+}
+.vault-folder-add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+.vault-folder-add input[type="text"] {
+	width: 18em;
+	max-width: 100%;
+}
 .vault-linkbtn {
 	padding: 0;
 	border: 0;

@@ -8,7 +8,7 @@ require_once(__DIR__ . '/VaultError.php');
  */
 class VaultStore {
 
-	const SCHEMA_VERSION = 2;
+	const SCHEMA_VERSION = 3;
 
 	/**
 	 * How a file made by an older release gets to SCHEMA_VERSION: the SQL
@@ -18,6 +18,14 @@ class VaultStore {
 	const MIGRATIONS = array(
 		// Servers behind PgBouncer get no startup options (see Misc::startupOptions).
 		2 => 'ALTER TABLE servers ADD COLUMN pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1))',
+		// Admins group servers into folders.
+		3 => 'CREATE TABLE server_folders (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 100),
+				created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL
+			);
+			ALTER TABLE servers ADD COLUMN folder_id INTEGER REFERENCES server_folders(id) ON DELETE SET NULL',
 	);
 
 	/**

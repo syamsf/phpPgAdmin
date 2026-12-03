@@ -11,7 +11,15 @@ CREATE TABLE servers (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   -- 1: connects through PgBouncer, which rejects startup options it can't track.
-  pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1))
+  pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1)),
+  -- The folder it shows in (left tree, Servers page); NULL: top level.
+  folder_id INTEGER REFERENCES server_folders(id) ON DELETE SET NULL
+);
+CREATE TABLE server_folders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 100),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 CREATE TABLE credentials (
   id TEXT PRIMARY KEY,

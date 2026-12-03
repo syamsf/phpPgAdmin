@@ -23,7 +23,7 @@ function test_schema_applied_once() {
 	assert_same(VaultStore::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
 	$tables = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
 		->fetchAll(PDO::FETCH_COLUMN);
-	assert_same(['audit_log', 'credential_shares', 'credentials', 'servers', 'user_groups', 'users'], $tables);
+	assert_same(['audit_log', 'credential_shares', 'credentials', 'server_folders', 'servers', 'user_groups', 'users'], $tables);
 }
 
 function test_v1_file_is_migrated_and_keeps_its_rows() {
@@ -39,13 +39,37 @@ function test_v1_file_is_migrated_and_keeps_its_rows() {
 	$v1 = null;
 
 	$pdo = VaultStore::open($path);
-	assert_same(2, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(VaultStore::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
 	assert_same(array('obs', 0), array_map(function ($v) { return is_numeric($v) ? (int)$v : $v; },
 		$pdo->query('SELECT "key", pgbouncer FROM servers')->fetch(PDO::FETCH_NUM)));
 	assert_throws('PDOException', function () use ($pdo) {
 		$pdo->exec("UPDATE servers SET pgbouncer = 2");
 	});
 	// Opening again changes nothing.
+	VaultStore::open($path);
+}
+
+function test_v2_file_is_migrated() {
+	// A file made before folders: the v2 servers table (with pgbouncer).
+	$path = unit_tmp() . '/v.sqlite';
+	$v2 = new PDO('sqlite:' . $path);
+	$v2->exec('CREATE TABLE servers ("key" TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL, host TEXT NOT NULL,
+		port INTEGER NOT NULL DEFAULT 5432, sslmode TEXT NOT NULL DEFAULT \'\', default_db TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT \'active\', created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+		pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1)))');
+	$v2->exec("INSERT INTO servers (\"key\", name, source, host, default_db, created_at, updated_at)
+		VALUES ('obs', 'OBS', 'ui', 'pgb.internal', 'postgres', 't', 't')");
+	$v2->exec('PRAGMA user_version = 2');
+	$v2 = null;
+
+	$pdo = VaultStore::open($path);
+	assert_same(3, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(array('obs', null), $pdo->query('SELECT "key", folder_id FROM servers')->fetch(PDO::FETCH_NUM));
+	assert_same('0', (string)$pdo->query('SELECT COUNT(*) FROM server_folders')->fetchColumn());
+	$pdo->exec("INSERT INTO server_folders (name, created_at, updated_at) VALUES ('Live', 't', 't')");
+	$pdo->exec("UPDATE servers SET folder_id = 1");
+	$pdo->exec("DELETE FROM server_folders");
+	assert_same(array(null), $pdo->query('SELECT folder_id FROM servers')->fetch(PDO::FETCH_NUM));
 	VaultStore::open($path);
 }
 

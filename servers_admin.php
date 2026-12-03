@@ -5,7 +5,8 @@
 	 * with their login counts, add / edit / enable / disable a UI server,
 	 * test a connection with a throwaway login, and delete a server (or an
 	 * env server removed from the env) with its logins. Env servers are
-	 * read-only here.
+	 * read-only here, except for their folder: admins group every server
+	 * into folders, which everyone sees in the left tree.
 	 */
 
 	// Not tied to a server
@@ -89,6 +90,89 @@
 			. "<button type=\"submit\" class=\"vault-linkbtn" . ($class !== '' ? ' ' . $class : '') . "\">" . htmlspecialchars($label) . "</button></form>";
 	}
 
+	/** The folders as id => name, or none when the vault fails. */
+	function vaultFolderNames() {
+		global $vault;
+		try {
+			return $vault->folders->names();
+		} catch (PDOException $e) {
+			error_log('phpPgAdmin: the vault database failed: ' . $e->getMessage());
+			return array();
+		}
+	}
+
+	/** <option>s for a Folder select: "No folder", then each folder. */
+	function vaultFolderOptions(array $names, $selected) {
+		global $lang;
+		$out = "<option value=\"\"" . ($selected === null ? ' selected="selected"' : '') . ">"
+			. htmlspecialchars($lang['strvaultnofolder']) . "</option>";
+		foreach ($names as $id => $name) {
+			$out .= "<option value=\"" . (int) $id . "\"" . ($selected === (int) $id ? ' selected="selected"' : '') . ">"
+				. htmlspecialchars($name) . "</option>";
+		}
+		return $out;
+	}
+
+	/** A folder id from the request: a positive integer, or null. */
+	function vaultFolderParam($name) {
+		$v = isset($_REQUEST[$name]) && is_scalar($_REQUEST[$name]) ? (string) $_REQUEST[$name] : '';
+		return preg_match('/^[1-9][0-9]{0,9}$/D', $v) ? (int) $v : null;
+	}
+
+	/** The Folders section of the list: each folder, its servers, rename / delete, and adding one. */
+	function vaultFoldersSection() {
+		global $misc, $lang, $vault;
+
+		$folders = array();
+		try {
+			$folders = $vault->folders->all();
+		} catch (PDOException $e) {
+			vaultMsg(vaultStoreFailed($e), true);
+		}
+		echo "<div class=\"vault-folders\">\n";
+		echo "<h3>", htmlspecialchars($lang['strvaultfolders']), "</h3>\n";
+		echo "<p class=\"vault-intro\">", htmlspecialchars($lang['strvaultfoldersintro']), "</p>\n";
+		if ($folders) {
+			echo "<div class=\"vault-table-wrap\">\n<table class=\"vault-table\">\n<thead><tr>",
+				"<th scope=\"col\">", htmlspecialchars($lang['strvaultfoldername']), "</th>",
+				"<th scope=\"col\">", htmlspecialchars($lang['strfolderservercount']), "</th>",
+				"<th scope=\"col\">", htmlspecialchars($lang['stractions']), "</th></tr></thead>\n<tbody>\n";
+			foreach ($folders as $f) {
+				$id = (int) $f['id'];
+				echo "<tr><td class=\"vault-label\">", htmlspecialchars($f['name']), "</td>",
+					"<td>", (int) $f['server_count'], "</td>",
+					"<td class=\"vault-actions\">",
+					"<a href=\"servers_admin.php?action=renamefolder&amp;folder={$id}\" data-ppa-dialog=\"modal\">", htmlspecialchars($lang['strvaultrenamefolder']), "</a> · ",
+					"<a href=\"servers_admin.php?action=deletefolder&amp;folder={$id}\" data-ppa-dialog=\"modal\" class=\"vault-delete-link\">", htmlspecialchars($lang['strdelete']), "</a>",
+					"</td></tr>\n";
+			}
+			echo "</tbody>\n</table>\n</div>\n";
+		} else {
+			echo "<p class=\"vault-muted\">", htmlspecialchars($lang['strvaultnofolders']), "</p>\n";
+		}
+		echo "<form action=\"servers_admin.php\" method=\"post\" class=\"vault-folder-add\">",
+			"<input type=\"hidden\" name=\"action\" value=\"addfolder\" />", $misc->form,
+			"<label for=\"vault-newfolder\">", htmlspecialchars($lang['strvaultfoldername']), "</label> ",
+			"<input type=\"text\" id=\"vault-newfolder\" name=\"name\" maxlength=\"100\" required=\"required\" /> ",
+			"<button type=\"submit\">", htmlspecialchars($lang['strvaultaddfolder']), "</button></form>\n";
+		echo "</div>\n";
+	}
+
+	/** The Folder cell of a server row: a select that saves when it changes. */
+	function vaultFolderCell($row, array $names) {
+		global $misc, $lang;
+		if ($row['status'] === 'removed') return '';
+		$current = $row['folder_id'] === null ? null : (int) $row['folder_id'];
+		return "<form action=\"servers_admin.php\" method=\"post\" class=\"vault-inline\">"
+			. "<input type=\"hidden\" name=\"action\" value=\"setfolder\" />"
+			. "<input type=\"hidden\" name=\"key\" value=\"" . htmlspecialchars($row['key']) . "\" />"
+			. $misc->form
+			. "<select name=\"folder\" aria-label=\"" . htmlspecialchars(sprintf($lang['strvaultfolderof'], $row['name'])) . "\""
+			. " onchange=\"if (this.form.requestSubmit) this.form.requestSubmit(); else this.form.submit();\">"
+			. vaultFolderOptions($names, $current) . "</select>"
+			. "<noscript> <button type=\"submit\">" . htmlspecialchars($lang['strsave']) . "</button></noscript></form>";
+	}
+
 	function doDefault($msg = '', $error = false) {
 		global $misc, $lang, $vault, $vault_ui_allowed;
 
@@ -113,8 +197,12 @@
 		}
 		echo "</div>\n";
 
+		vaultFoldersSection();
+		$folderNames = vaultFolderNames();
+
+		echo "<h3>", htmlspecialchars($lang['strservers']), "</h3>\n";
 		echo "<div class=\"vault-table-wrap\">\n<table class=\"vault-table\">\n<thead><tr>";
-		foreach (array('strserver', 'strvaultsource', 'strhost', 'strvaultssl', 'strvaultlogins', 'strvaultstatus', 'stractions') as $key) {
+		foreach (array('strserver', 'strfolder', 'strvaultsource', 'strhost', 'strvaultssl', 'strvaultlogins', 'strvaultstatus', 'stractions') as $key) {
 			echo "<th scope=\"col\">", htmlspecialchars(isset($lang[$key]) ? $lang[$key] : $key), "</th>";
 		}
 		echo "</tr></thead>\n<tbody>\n";
@@ -130,6 +218,7 @@
 			}
 			echo "<tr", $row['status'] === 'active' ? '' : ' class="vault-row-off"', ">\n";
 			echo "<td class=\"vault-label\">", htmlspecialchars($row['name']), "</td>\n";
+			echo "<td>", vaultFolderCell($row, $folderNames), "</td>\n";
 			echo "<td>";
 			if ($isEnv) {
 				echo "<span class=\"vault-lock\" title=\"", htmlspecialchars($lang['strvaultserverlock']), "\">", vaultLockIcon(), ' ',
@@ -312,6 +401,9 @@
 			"<span class=\"vault-hint\">", htmlspecialchars($lang['strvaultkeyhint']), "</span></div>\n";
 		echo "<div class=\"vault-field\"><label for=\"vault-sname\">", htmlspecialchars($lang['strvaultdisplayname']), "</label>",
 			"<input type=\"text\" id=\"vault-sname\" name=\"name\" maxlength=\"100\" required=\"required\" value=\"", htmlspecialchars($f['name']), "\" /></div>\n";
+		echo "<div class=\"vault-field\"><label for=\"vault-sfolder\">", htmlspecialchars($lang['strfolder']), "</label>",
+			"<select id=\"vault-sfolder\" name=\"folder_id\">",
+			vaultFolderOptions(vaultFolderNames(), $f['folder_id'] === '' ? null : (int) $f['folder_id']), "</select></div>\n";
 		echo "<div class=\"vault-field\"><label for=\"vault-shost\">", htmlspecialchars($lang['strhost']), "</label>",
 			"<input type=\"text\" id=\"vault-shost\" name=\"host\" maxlength=\"253\" required=\"required\" value=\"", htmlspecialchars($f['host']), "\" />",
 			"<span class=\"vault-hint\">", htmlspecialchars($lang['strvaulthosthint']), "</span></div>\n";
@@ -355,7 +447,8 @@
 	function vaultFormFrom($row) {
 		return array('key' => $row['key'], 'name' => $row['name'], 'host' => $row['host'], 'port' => (string) $row['port'],
 			'sslmode' => $row['sslmode'] === '' ? 'prefer' : $row['sslmode'], 'default_db' => $row['default_db'],
-			'pgbouncer' => !empty($row['pgbouncer']), 'enabled' => $row['status'] === 'active');
+			'pgbouncer' => !empty($row['pgbouncer']), 'enabled' => $row['status'] === 'active',
+			'folder_id' => $row['folder_id'] === null ? '' : (string) $row['folder_id']);
 	}
 
 	/** What the form posted. */
@@ -369,12 +462,13 @@
 			'default_db' => trim(vaultPost('default_db')),
 			'pgbouncer' => vaultPost('pgbouncer') !== '',
 			'enabled' => vaultPost('enabled') !== '',
+			'folder_id' => vaultPost('folder_id'),
 		);
 	}
 
 	function doAddForm() {
 		vaultServerForm('', array('key' => '', 'name' => '', 'host' => '', 'port' => '5432', 'sslmode' => 'require',
-			'default_db' => 'postgres', 'pgbouncer' => false, 'enabled' => true));
+			'default_db' => 'postgres', 'pgbouncer' => false, 'enabled' => true, 'folder_id' => ''));
 	}
 
 	function doEditForm() {
@@ -397,11 +491,20 @@
 		$edit = $vault_key;
 		$f = vaultReadServerForm($edit);
 		try {
+			$folder = null;
+			if ($f['folder_id'] !== '') {
+				$folder = preg_match('/^[1-9][0-9]{0,9}$/D', $f['folder_id']) ? (int) $f['folder_id'] : 0;
+				if (!isset($vault->folders->names()[$folder])) {
+					$f['folder_id'] = '';
+					throw new VaultError('strvaultfoldernotfound');
+				}
+			}
 			if ($edit !== '') {
 				$vault->servers->update($edit, $f, $vault->identity->username);
 			} else {
 				$vault->servers->add($f, $vault->identity->username);
 			}
+			$vault->folders->assign($edit !== '' ? $edit : $f['key'], $folder, $vault->identity->username);
 		} catch (VaultError $e) {
 			vaultServerForm($edit, $f, array(vaultErrorText($e), false), vaultPost('test_user'));
 			return;
@@ -448,7 +551,135 @@
 		vaultServerForm($edit, $f, $line, $user);
 	}
 
+	/** Adds a folder (POST). */
+	function doAddFolder() {
+		global $vault, $lang;
+		try {
+			$vault->folders->add(vaultPost('name'), $vault->identity->username);
+		} catch (VaultError $e) {
+			doDefault(vaultErrorText($e), true);
+			return;
+		} catch (PDOException $e) {
+			doDefault(vaultStoreFailed($e), true);
+			return;
+		}
+		doDefault(sprintf($lang['strvaultfolderadded'], trim(vaultPost('name'))));
+		vaultReloadTree();
+	}
+
+	/** The rename dialog (GET) or its result (POST); $error re-shows the form. */
+	function doRenameFolder($error = '', $name = null) {
+		global $misc, $lang;
+
+		$id = vaultFolderParam('folder');
+		$names = vaultFolderNames();
+		if ($id === null || !isset($names[$id])) {
+			doDefault($lang['strvaultfoldernotfound'], true);
+			return;
+		}
+		$misc->printTrail('root');
+		$misc->printTitle(htmlspecialchars($lang['strvaultrenamefolder']));
+		vaultMsg($error, true);
+		echo "<form action=\"servers_admin.php\" method=\"post\" class=\"vault-form\" autocomplete=\"off\">\n";
+		echo "<div class=\"vault-field\"><label for=\"vault-foldername\">", htmlspecialchars($lang['strvaultfoldername']), "</label>",
+			"<input type=\"text\" id=\"vault-foldername\" name=\"name\" maxlength=\"100\" required=\"required\" value=\"",
+			htmlspecialchars($name === null ? $names[$id] : $name), "\" /></div>\n";
+		echo "<input type=\"hidden\" name=\"action\" value=\"dorenamefolder\" />\n";
+		echo "<input type=\"hidden\" name=\"folder\" value=\"{$id}\" />\n";
+		echo $misc->form;
+		vaultButtons($lang['strvaultrenamefolder']);
+		echo "</form>\n";
+	}
+
+	function doDoRenameFolder() {
+		global $vault, $lang;
+		$id = vaultFolderParam('folder');
+		try {
+			if ($id === null) throw new VaultError('strvaultfoldernotfound');
+			$vault->folders->rename($id, vaultPost('name'), $vault->identity->username);
+		} catch (VaultError $e) {
+			if ($e->getMessage() === 'strvaultfoldernotfound') {
+				doDefault(vaultErrorText($e), true);
+			} else {
+				doRenameFolder(vaultErrorText($e), vaultPost('name'));
+			}
+			return;
+		} catch (PDOException $e) {
+			doDefault(vaultStoreFailed($e), true);
+			return;
+		}
+		doDefault(sprintf($lang['strvaultfolderrenamed'], trim(vaultPost('name'))));
+		vaultReloadTree();
+	}
+
+	/** The delete confirmation (GET). */
+	function doDeleteFolder() {
+		global $misc, $lang;
+
+		$id = vaultFolderParam('folder');
+		$names = vaultFolderNames();
+		if ($id === null || !isset($names[$id])) {
+			doDefault($lang['strvaultfoldernotfound'], true);
+			return;
+		}
+		$misc->printTrail('root');
+		$misc->printTitle(htmlspecialchars($lang['strvaultdeletefolder']));
+		echo "<form action=\"servers_admin.php\" method=\"post\" class=\"vault-form\">\n";
+		echo "<p>", htmlspecialchars(sprintf($lang['strvaultdeletefolderconfirm'], $names[$id])), "</p>\n";
+		echo "<input type=\"hidden\" name=\"action\" value=\"dodeletefolder\" />\n";
+		echo "<input type=\"hidden\" name=\"folder\" value=\"{$id}\" />\n";
+		echo $misc->form;
+		vaultButtons($lang['strvaultdeletefolder']);
+		echo "</form>\n";
+	}
+
+	function doDoDeleteFolder() {
+		global $vault, $lang;
+		$id = vaultFolderParam('folder');
+		try {
+			if ($id === null) throw new VaultError('strvaultfoldernotfound');
+			$name = $vault->folders->delete($id, $vault->identity->username);
+		} catch (VaultError $e) {
+			doDefault(vaultErrorText($e), true);
+			return;
+		} catch (PDOException $e) {
+			doDefault(vaultStoreFailed($e), true);
+			return;
+		}
+		doDefault(sprintf($lang['strvaultfolderdeleted'], $name));
+		vaultReloadTree();
+	}
+
+	/** Moves a server (env or UI) to a folder, or to the top level (POST). */
+	function doSetFolder() {
+		global $vault, $vault_key, $lang;
+
+		$row = vaultServer($vault_key);
+		if ($row === null) {
+			doDefault($lang['strvaultservernotfound'], true);
+			return;
+		}
+		$id = vaultFolderParam('folder');
+		$names = vaultFolderNames();
+		try {
+			if (vaultPost('folder') !== '' && ($id === null || !isset($names[$id]))) {
+				throw new VaultError('strvaultfoldernotfound');
+			}
+			$vault->folders->assign($row['key'], $id, $vault->identity->username);
+		} catch (VaultError $e) {
+			doDefault(vaultErrorText($e), true);
+			return;
+		} catch (PDOException $e) {
+			doDefault(vaultStoreFailed($e), true);
+			return;
+		}
+		doDefault($id === null ? sprintf($lang['strvaultserverunfiled'], $row['name'])
+			: sprintf($lang['strvaultservermoved'], $row['name'], $names[$id]));
+		vaultReloadTree();
+	}
+
 	// Adding, changing and testing need SERVERS_ALLOW_UI; deleting does not.
+	// Folders don't either: they only group servers.
 	if (!$vault_ui_allowed && in_array($action, array('add', 'edit', 'save', 'test', 'enable', 'disable'), true)) {
 		http_response_code(403);
 		$misc->printHeader($lang['strvaultserversadmin']);
@@ -466,7 +697,8 @@
 	// A GET never changes anything; these need a POST, and lib.inc.php has
 	// already checked its token.
 	if (isset($_POST['cancel'])) $action = '';
-	if (!Misc::isPost() && in_array($action, array('save', 'test', 'dodelete', 'enable', 'disable'), true)) $action = '';
+	if (!Misc::isPost() && in_array($action, array('save', 'test', 'dodelete', 'enable', 'disable',
+		'addfolder', 'dorenamefolder', 'dodeletefolder', 'setfolder'), true)) $action = '';
 
 	switch ($action) {
 		case 'add': doAddForm(); break;
@@ -477,6 +709,12 @@
 		case 'dodelete': doDoDelete(); break;
 		case 'enable': doSetState(true); break;
 		case 'disable': doSetState(false); break;
+		case 'addfolder': doAddFolder(); break;
+		case 'renamefolder': doRenameFolder(); break;
+		case 'dorenamefolder': doDoRenameFolder(); break;
+		case 'deletefolder': doDeleteFolder(); break;
+		case 'dodeletefolder': doDoDeleteFolder(); break;
+		case 'setfolder': doSetFolder(); break;
 		default: doDefault(); break;
 	}
 

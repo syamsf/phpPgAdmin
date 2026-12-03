@@ -111,7 +111,28 @@ function test_conf_servers_appends_active_ui_only() {
 	assert_same('main', $out[0]['key']);
 	assert_same('env', $out[0]['source']);
 	assert_same(array('desc' => 'Live', 'host' => 'h', 'port' => 6432, 'sslmode' => 'prefer', 'defaultdb' => 'app',
-		'pgbouncer' => false, 'key' => 'live', 'source' => 'ui', 'theme' => 'x'), $out[1]);
+		'pgbouncer' => false, 'key' => 'live', 'source' => 'ui', 'folder_id' => null, 'theme' => 'x'), $out[1]);
+}
+
+function test_conf_servers_carries_folder_id() {
+	require_once('./classes/vault/VaultFolders.php');
+	$db = servers_db();
+	$s = servers_for($db);
+	$env = array(servers_env('Main'), servers_env('Other', 'db2'));
+	$s->syncEnv($env, SRV_T0);
+	$s->add(array('key' => 'ui1', 'name' => 'UI one', 'host' => 'h', 'port' => '5432', 'sslmode' => 'require',
+		'default_db' => 'postgres', 'enabled' => true), 'admin');
+	$f = new VaultFolders($db, new VaultAudit($db));
+	$id = $f->add('Live', 'admin');
+	$f->assign('main', $id, 'admin');
+	$f->assign('ui1', $id, 'admin');
+	$byKey = array();
+	foreach ($s->confServers($env, array()) as $entry) {
+		$byKey[$entry['key']] = $entry;
+	}
+	assert_same($id, $byKey['main']['folder_id']);
+	assert_same($id, $byKey['ui1']['folder_id']);
+	assert_same(null, $byKey['other']['folder_id']);
 }
 
 function test_sync_mirrors_the_pgbouncer_flag() {

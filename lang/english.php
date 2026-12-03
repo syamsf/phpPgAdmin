@@ -89,6 +89,11 @@
 	$lang['strservers'] = 'Servers';
 	$lang['strgroupservers'] = 'Servers in group "%s"';
 	$lang['strallservers'] = 'All servers';
+	$lang['strfolders'] = 'Folders';
+	$lang['strfolder'] = 'Folder';
+	$lang['strfolderservers'] = 'Servers in folder "%s"';
+	$lang['strserversnofolder'] = 'Servers not in a folder';
+	$lang['strfolderservercount'] = 'Servers';
 	$lang['strintroduction'] = 'Introduction';
 	$lang['strhost'] = 'Host';
 	$lang['strport'] = 'Port';
@@ -1238,6 +1243,24 @@
 	// Login vault: manage servers (servers_admin.php)
 	$lang['strvaultserversadmin'] = 'Manage servers';
 	$lang['strvaultsource'] = 'Source';
+	$lang['strvaultfoldernotfound'] = 'That folder no longer exists.';
+	$lang['strvaultfolders'] = 'Folders';
+	$lang['strvaultfoldersintro'] = 'Group servers in the left tree. Everyone sees the same folders.';
+	$lang['strvaultnofolders'] = 'No folders yet.';
+	$lang['strvaultaddfolder'] = 'Add folder';
+	$lang['strvaultfoldername'] = 'Folder name';
+	$lang['strvaultrenamefolder'] = 'Rename folder';
+	$lang['strvaultdeletefolder'] = 'Delete folder';
+	$lang['strvaultdeletefolderconfirm'] = 'Delete folder "%s"? Its servers move to the top level. No server or login is deleted.';
+	$lang['strvaultnofolder'] = 'No folder';
+	$lang['strvaultfolderof'] = 'Folder of %s';
+	$lang['strvaultfolderadded'] = 'Folder "%s" added.';
+	$lang['strvaultfolderrenamed'] = 'Folder renamed to "%s".';
+	$lang['strvaultfolderdeleted'] = 'Folder "%s" deleted. Its servers are now at the top level.';
+	$lang['strvaultservermoved'] = '"%s" moved to folder "%s".';
+	$lang['strvaultserverunfiled'] = '"%s" is no longer in a folder.';
+	$lang['strvaultfolderbadname'] = 'A folder name needs 1 to 100 characters.';
+	$lang['strvaultfoldertaken'] = 'There is already a folder with that name.';
 	$lang['strvaultserversintro'] = 'Admins only. Every saved and shared login belongs to one of these servers.';
 	$lang['strvaultaddserver'] = '+ Add server';
 	$lang['strvaultserverlock'] = 'Set in the env, read-only here';

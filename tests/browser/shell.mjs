@@ -111,6 +111,62 @@ check(/customer/.test(page.url()), 'Enter in the filter opens the first match: '
 await page.focus('#ppa-tree-filter'); await page.keyboard.press('Escape');
 check((await treeLabels()).includes('orders'), 'Escape clears the filter');
 
+// Server folders (run.sh seeds "Browser folder" holding server Tls): the
+// folder starts closed, the filter finds Tls inside it without fetching the
+// folder, and a page of Tls opens the folder down to it.
+const pageBeforeFolders = page.url();
+const folderLi = () => page.evaluate(() => {
+	const a = [...document.querySelectorAll('#ppa-tree .ppa-label')].find(x => x.textContent === 'Browser folder');
+	return a ? a.closest('li').getAttribute('aria-expanded') : null;
+});
+labels = await treeLabels();
+check(labels.includes('Browser folder') && !labels.includes('Tls'), 'the folder is closed and hides Tls: ' + labels.join(','));
+let folderReqs = requests.length;
+await page.focus('#ppa-tree-filter'); await page.keyboard.type('Tls'); await sleep(100);
+labels = await treeLabels();
+check(labels.includes('Tls') && labels.includes('Browser folder'), 'the filter finds Tls in the closed folder: ' + labels.join(','));
+check(!requests.slice(folderReqs).some(u => /servers\.php\?.*folder=/.test(u)), 'the filter fetched the folder');
+await page.keyboard.press('Escape');
+check(!(await treeLabels()).includes('Tls'), 'Escape hides Tls in the closed folder again');
+await page.goto(BASE + 'redirect.php?subject=server&server=' + encodeURIComponent('db:5432:require'), { waitUntil: 'networkidle0' });
+await sleep(300); await idle();
+check(await page.evaluate(() => { const s = document.querySelector('#ppa-tree .selected .ppa-label'); return s && s.textContent; }) === 'Tls',
+	'a page of Tls selects it in the tree');
+check(await folderLi() === 'true', 'a page of Tls opens its folder');
+await page.goto(BASE, { waitUntil: 'networkidle0' }); await sleep(300); await idle();
+await clickTree('Browser folder');
+check(await folderLi() === 'true', 'clicking the folder opens it');
+check((await mainText()).includes('Servers in folder'), 'clicking the folder shows its servers');
+await page.reload({ waitUntil: 'networkidle0' }); await sleep(300); await idle();
+check(await folderLi() === 'true', 'an opened folder stays open after a reload');
+const twisty = await page.evaluateHandle(() => [...document.querySelectorAll('#ppa-tree .ppa-label')].find(x => x.textContent === 'Browser folder').closest('li').querySelector('.ppa-twisty'));
+await twisty.asElement().click(); await sleep(100);
+check(await folderLi() === 'false', 'the twisty closes the folder');
+// A logged-in server left open inside a folder that is closed is not
+// fetched (no connection to it) until the folder opens again.
+const twistyOf = text => page.evaluateHandle(t => [...document.querySelectorAll('#ppa-tree .ppa-label')]
+	.filter(x => x.offsetParent || x.textContent === t).find(x => x.textContent === t).closest('li').querySelector('.ppa-twisty'), text);
+await page.goto(BASE + 'servers_admin.php', { waitUntil: 'networkidle0' });
+let testSelect = await page.$('form.vault-inline input[name=key][value=test] ~ select[name=folder]');
+const folderValue = await page.evaluate(s => [...s.options].find(o => o.textContent === 'Browser folder').value, testSelect);
+await Promise.all([page.select('form.vault-inline input[name=key][value=test] ~ select[name=folder]', folderValue), idle()]);
+await sleep(500); await idle();
+check((await mainText()).includes('"Test" moved to folder "Browser folder".'), 'the Folder select moves a server when it changes');
+await (await twistyOf('Browser folder')).asElement().click(); await sleep(200); await idle();
+await (await twistyOf('Test')).asElement().click(); await sleep(300); await idle();
+check((await treeLabels()).includes('ppa_test'), 'Test opens inside the folder: ' + (await treeLabels()).join(','));
+await (await twistyOf('Browser folder')).asElement().click(); await sleep(100);
+let reloadReqs = requests.length;
+await page.reload({ waitUntil: 'networkidle0' }); await sleep(300); await idle();
+check(!requests.slice(reloadReqs).some(u => /all_db\.php\?.*action=tree/.test(u)), 'a closed folder\'s open server is fetched on load: '
+	+ requests.slice(reloadReqs).filter(u => /all_db/.test(u)).join(' '));
+await (await twistyOf('Browser folder')).asElement().click(); await sleep(300); await idle();
+check((await treeLabels()).includes('ppa_test'), 'opening the folder again restores its open server: ' + (await treeLabels()).join(','));
+await page.goto(BASE + 'servers_admin.php', { waitUntil: 'networkidle0' });
+await Promise.all([page.select('form.vault-inline input[name=key][value=test] ~ select[name=folder]', ''), idle()]);
+await sleep(500); await idle();
+await page.goto(pageBeforeFolders, { waitUntil: 'networkidle0' }); await sleep(300); await idle();
+
 // Keyboard in tree
 await page.focus('#ppa-tree .ppa-label[tabindex="0"]');
 await page.keyboard.press('ArrowDown');

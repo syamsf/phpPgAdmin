@@ -34,6 +34,12 @@
 		
 		$misc->printTabs('root','servers');
 		$misc->printMsg($msg);
+
+		if (!empty($conf['server_folders']) && !isset($_GET['dbserver'])) {
+			doFolders();
+			return;
+		}
+
 		$group = isset($_GET['group']) ? $_GET['group'] : false;
 		
 		$groups = $misc->getServersGroups(true,$group);
@@ -109,6 +115,104 @@
 		$misc->printTable($servers, $columns, $actions, 'servers-servers', $lang['strnoobjects'], 'svPre');
 	}
 	
+	/** The servers table of the Servers page, with a Log out action. */
+	function printServersTable(&$servers, $urlvars = array()) {
+		global $misc, $lang;
+
+		$columns = array(
+			'server' => array(
+				'title' => $lang['strserver'],
+				'field' => field('desc'),
+				'url'   => "redirect.php?subject=server&",
+				'vars'  => array('server' => 'id'),
+			),
+			'host' => array(
+				'title' => $lang['strhost'],
+				'field' => field('host'),
+			),
+			'port' => array(
+				'title' => $lang['strport'],
+				'field' => field('port'),
+			),
+			'username' => array(
+				'title' => $lang['strusername'],
+				'field' => field('username'),
+			),
+			'actions' => array(
+				'title' => $lang['stractions'],
+			),
+		);
+		$actions = array(
+			'logout' => array(
+				'content' => $lang['strlogout'],
+				'attr'=> array (
+					'href' => array (
+						'url' => 'servers.php',
+						'urlvars' => array (
+							'action' => 'logout',
+							'logoutServer' => field('id')
+						) + $urlvars
+					)
+				)
+			),
+		);
+		if (!function_exists('svPre')) {
+			function svPre(&$rowdata, $actions) {
+				$actions['logout']['disable'] = empty($rowdata->fields['username']);
+				return $actions;
+			}
+		}
+		$misc->printTable($servers, $columns, $actions, 'servers-servers', $lang['strnoobjects'], 'svPre');
+	}
+
+	/**
+	 * The Servers page when admins have made server folders: the folders
+	 * and the servers in none, or (?folder=id) one folder's servers.
+	 */
+	function doFolders() {
+		global $conf, $misc, $lang;
+
+		if (isset($_GET['folder'])) {
+			$folder = $misc->serverFolderId($_GET['folder']);
+			if ($folder !== null) {
+				$misc->printTitle(sprintf($lang['strfolderservers'],
+					htmlspecialchars($conf['server_folders'][$folder], ENT_QUOTES, 'UTF-8')));
+				$servers = $misc->getServers(true, false, null, $folder);
+				printServersTable($servers, array('folder' => $folder));
+				return;
+			}
+			$misc->printMsg($lang['strvaultfoldernotfound']);
+		}
+
+		$rows = array();
+		foreach ($conf['server_folders'] as $id => $name) {
+			// A server with a login per database counts once, as in the tree.
+			$rows[] = array('id' => $id, 'desc' => $name,
+				'count' => count(array_unique(array_column($misc->getServers(false, false, null, $id), 'server_index'))));
+		}
+		include_once('./classes/ArrayRecordSet.php');
+		$folders = new ArrayRecordSet($rows);
+		$columns = array(
+			'folder' => array(
+				'title' => $lang['strfolder'],
+				'field' => field('desc'),
+				'url' => 'servers.php?',
+				'vars' => array('folder' => 'id'),
+			),
+			'count' => array(
+				'title' => $lang['strfolderservercount'],
+				'field' => field('count'),
+			),
+		);
+		$actions = array();
+		$misc->printTitle($lang['strfolders']);
+		$misc->printTable($folders, $columns, $actions, 'servers-folders');
+
+		$misc->printTitle($lang['strserversnofolder']);
+		$servers = $misc->getServers(true, false, null, 0);
+		printServersTable($servers);
+	}
+
 	function doTree() {
 		global $misc, $conf;
 
@@ -124,6 +228,19 @@
 			unset($node);
 			include_once('./classes/ArrayRecordSet.php');
 			$nodes = new ArrayRecordSet($nodes);
+		}
+		/* one server folder (the root XML already holds its servers) */
+		else if (!empty($conf['server_folders']) && isset($_GET['folder'])) {
+			$folder = $misc->serverFolderId($_GET['folder']);
+			$nodes = $folder === null ? array()
+				: $misc->groupServersForTree($misc->getServers(false, false, null, $folder));
+			include_once('./classes/ArrayRecordSet.php');
+			$nodes = new ArrayRecordSet($nodes);
+		}
+		/* root with server folders */
+		else if (!empty($conf['server_folders']) && $group_id === false) {
+			include_once('./classes/ArrayRecordSet.php');
+			$nodes = new ArrayRecordSet($misc->serverTreeNodes());
 		}
 		/* root with srv_groups */
 		else if (isset($conf['srv_groups']) and count($conf['srv_groups']) > 0

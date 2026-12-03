@@ -45,6 +45,11 @@ Features:
   connections before checking the password as soon as PPA_STATEMENT_TIMEOUT
   was set. Such servers run without statement_timeout. The login page names
   the cause when PgBouncer refuses a connection
+* Server folders: admins add, rename and delete folders on Manage servers and
+  put any server (env or UI) in one, from its row or the server form. Everyone
+  sees the same folders in the object tree and on the Servers page. The tree
+  filter finds servers in closed folders, and a server's page opens its
+  folder. Deleting a folder moves its servers back to the top level
 * Destructive buttons on confirmation pages are red and Cancel has the focus.
   Failure messages are styled as errors. Navigation uses proper nav/list
   markup, the login form has labels, contrast fixes in the default theme

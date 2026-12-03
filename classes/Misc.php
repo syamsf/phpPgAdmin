@@ -2767,6 +2767,17 @@
 			echo "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
 
 			echo "<tree>\n";
+			$this->printTreeItemsXML($treedata, $attrs);
+			echo "</tree>\n";
+		}
+
+		/**
+		 * The <tree> elements of printTreeXML(). A record whose 'children'
+		 * is an array (a server folder) holds them as nested elements; an
+		 * empty one holds the "no objects" placeholder.
+		 */
+		function printTreeItemsXML(&$treedata, &$attrs) {
+			global $lang;
 
 			if (count($treedata) > 0) {
 				foreach($treedata as $rec) {
@@ -2786,14 +2797,18 @@
 
 					echo value_xml_attr('tooltip', $attrs['toolTip'], $rec);
 
-					echo " />\n";
+					if (isset($rec['children']) && is_array($rec['children'])) {
+						echo ">\n";
+						$this->printTreeItemsXML($rec['children'], $attrs);
+						echo "</tree>\n";
+					} else {
+						echo " />\n";
+					}
 				}
 			} else {
 				$msg = isset($attrs['nodata']) ? $attrs['nodata'] : $lang['strnoobjects'];
 				echo "<tree text=\"{$msg}\" onaction=\"tree.getSelected().getParent().reload()\" icon=\"", $this->icon('ObjectNotFound'), "\" />\n";
 			}
-
-			echo "</tree>\n";
 		}
 
 		function adjustTabsForTree(&$tabs) {
@@ -2985,8 +3000,10 @@
 		 * @param $group a group name to filter the returned servers using $conf[srv_groups]
 		 * @param $server_index only return the per-database logins of this
 		 *                      $conf['servers'] entry
+		 * @param $folder null: any folder; 0: only servers in no folder; an
+		 *                id: only the servers in that folder
 		 */
-		function getServers($recordset = false, $group = false, $server_index = null) {
+		function getServers($recordset = false, $group = false, $server_index = null, $folder = null) {
 			$logins = isset($_SESSION['webdbLogin']) && is_array($_SESSION['webdbLogin']) ? $_SESSION['webdbLogin'] : array();
 			$srvs = array();
 
@@ -3001,6 +3018,8 @@
 			foreach($this->getLoginTargets() as $server_id => $info) {
 				$idx = $info['server_index'];
 				if ($server_index !== null && ((string) $idx !== (string) $server_index || !isset($info['database'])))
+					continue;
+				if ($folder !== null && (int) ($info['folder_id'] ?? 0) !== (int) $folder)
 					continue;
 
 				if (($group === false)
@@ -3069,6 +3088,43 @@
 				return new ArrayRecordSet($srvs);
 			}
 			return $srvs;
+		}
+
+		/**
+		 * The id of a known server folder from a request value, or null when
+		 * it isn't a folder id or the folder no longer exists.
+		 * @param $value mixed e.g. $_GET['folder']
+		 * @return int|null
+		 */
+		function serverFolderId($value) {
+			global $conf;
+			if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,9}$/D', $value))
+				return null;
+			return isset($conf['server_folders'][(int) $value]) ? (int) $value : null;
+		}
+
+		/**
+		 * The root of the browser tree when there are server folders: each
+		 * folder (by name) with its servers inline as 'children', so the
+		 * tree's filter sees servers in closed folders, then the servers
+		 * that are in no folder.
+		 * @return array
+		 */
+		function serverTreeNodes() {
+			global $conf;
+			$nodes = array();
+			foreach ($conf['server_folders'] as $id => $name) {
+				$nodes['folder:'.$id] = array(
+					'id' => 'folder:'.$id,
+					'desc' => $name,
+					'icon' => 'Servers',
+					'tooltip' => '',
+					'action' => url('servers.php', array('folder' => $id)),
+					'branch' => url('servers.php', array('action' => 'tree', 'folder' => $id)),
+					'children' => array_values($this->groupServersForTree($this->getServers(false, false, null, $id))),
+				);
+			}
+			return array_merge($nodes, $this->groupServersForTree($this->getServers(false, false, null, 0)));
 		}
 
 		/**
