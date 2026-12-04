@@ -140,12 +140,15 @@ try {
 		const principal = () => page.evaluate(() => {
 			const live = ['user', 'group'].filter((t) => {
 				const s = document.getElementById('vault-principal-' + t);
-				return s && !s.disabled && !s.parentNode.hidden;
+				return s && !s.disabled && !s.closest('.vault-field').hidden;
 			});
+			const field = live.length === 1 ? document.getElementById('vault-principal-' + live[0]).closest('.vault-field') : null;
+			const label = field && field.querySelector('label');
 			return {
 				type: document.querySelector('input[name=type]:checked').value,
 				live: live,
-				label: live.length === 1 ? document.querySelector('label[for="vault-principal-' + live[0] + '"]').textContent : null,
+				// The label names the field's search box (the picker).
+				label: label && field.querySelector('#' + label.htmlFor + ':not([disabled])') ? label.textContent : null,
 			};
 		});
 		let p = await principal();
@@ -182,6 +185,89 @@ try {
 	await Promise.all([page.click('#vault-confirm-go'), idle()]);
 	await sleep(300);
 	check(await page.$('a[href*="key=br-db"]') === null, 'the server is deleted');
+
+	// Share panel: the user picker is a search box with a list under it, not
+	// a native dropdown (whose popup, opened upward over the box on a long
+	// list, picked whatever name was under the pointer and closed).
+	await page.setViewport({ width: 1550, height: 650 });
+	await page.goto(BASE + 'vault_admin.php', { waitUntil: 'networkidle0' });
+	const panelLink = await page.$('td.vault-label a[href*="vault_admin.php?id="]');
+	check(panelLink !== null, 'a shared login is listed');
+	await Promise.all([panelLink.click(), idle()]);
+	await sleep(200);
+	const COMBO = '.vault-share-form input[role="combobox"][aria-controls="vault-principal-user-list"]';
+	const LIST = '#vault-principal-user-list';
+	check(await page.$(COMBO) !== null, 'the user field is a search box');
+	check(await page.$eval('#vault-principal-user', (s) => s.hidden), 'the native dropdown is hidden');
+	const listState = () => page.evaluate((c, l) => {
+		const i = document.querySelector(c), u = document.querySelector(l);
+		const ir = i.getBoundingClientRect(), ur = u.getBoundingClientRect();
+		return { open: !u.hidden && u.offsetParent !== null, expanded: i.getAttribute('aria-expanded'), below: ur.top >= ir.bottom - 1,
+			value: document.getElementById('vault-principal-user').value,
+			shown: [...u.querySelectorAll('[role="option"]')].filter((o) => !o.hidden).map((o) => o.textContent) };
+	}, COMBO, LIST);
+	const openAndHold = async (what) => {
+		await page.click(COMBO);
+		await sleep(400);
+		const st = await listState();
+		check(st.open && st.expanded === 'true', what + ': the list opens and stays open: ' + JSON.stringify(st));
+		check(st.below, what + ': the list opens under the box');
+		check(st.value === '', what + ': opening picks nobody: ' + st.value);
+		return st;
+	};
+	let st = await openAndHold('first open');
+	check(st.shown.length > 1, 'the list shows the users: ' + st.shown.length);
+	await page.keyboard.press('Escape');
+	check(!(await listState()).open, 'Escape closes the list');
+
+	// Search by email (tests/vault.py signs in a mailer-* user with one).
+	await page.click(COMBO);
+	await page.keyboard.type('@example.com');
+	await sleep(100);
+	st = await listState();
+	check(st.shown.length >= 1 && st.shown.every((t) => t.includes('@example.com')), 'typing an email filters the list: ' + st.shown.join(' | '));
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	st = await listState();
+	const picked = st.value;
+	check(/^mailer-/.test(picked) && !st.open, 'arrow + Enter picks the user: ' + picked);
+	check(await page.$eval(COMBO, (i) => i.value) === picked, 'the box shows the picked username');
+	await Promise.all([page.click('.vault-share-form input[type=submit]'), idle()]);
+	await sleep(300);
+	check((await page.$eval('#ppa-main', (m) => m.innerText)).includes('Shared with user ' + picked + '.'), 'sharing with the picked user works');
+
+	// The reported bug: after a share (message above the panel) it still opens and stays open.
+	await openAndHold('after a share');
+	await page.keyboard.type('zzz-nobody');
+	await sleep(100);
+	st = await listState();
+	check(st.shown.length === 0 && await page.$eval(LIST, (u) => u.textContent.includes('No match')), 'no match says so');
+	await page.keyboard.press('Escape');
+	// Nothing picked: the form says so instead of posting.
+	await page.$eval(COMBO, (i) => { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+	await page.keyboard.press('Escape');
+	const before = page.url();
+	let posted = false;
+	const onReq = (r) => { if (r.method() === 'POST') posted = true; };
+	page.on('request', onReq);
+	await page.click('.vault-share-form input[type=submit]');
+	await sleep(400);
+	page.off('request', onReq);
+	check(!posted && page.url() === before, 'an empty pick does not post');
+	check(await page.$eval(COMBO, (i) => i.validationMessage) === 'Pick a name from the list.', 'an empty pick explains why');
+	// Typed text that isn't a name in the list doesn't count either.
+	await page.click(COMBO);
+	await page.keyboard.type('mailer');
+	await page.keyboard.press('Tab');
+	await sleep(100);
+	check(await page.$eval('#vault-principal-user', (s) => s.value) === '', 'typed text alone picks nobody');
+
+	// Group: its own picker, the user one hidden.
+	await page.click('input[data-vault-share-type][value=group]');
+	await sleep(100);
+	check(await page.$eval(COMBO, (i) => i.offsetParent === null), 'Group hides the user picker');
+	check(await page.$('.vault-share-form input[role="combobox"][aria-controls="vault-principal-group-list"]') !== null, 'the group field is a search box too');
+	await page.screenshot({ path: OUT + 'share-picker.png' });
 } catch (e) {
 	results.push('ERROR ' + (e && e.stack || e));
 	await page.screenshot({ path: OUT + 'error.png' }).catch(() => {});

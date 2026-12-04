@@ -1244,6 +1244,10 @@
 	$lang['strvaultserversadmin'] = 'Manage servers';
 	$lang['strvaultsource'] = 'Source';
 	$lang['strvaultfoldernotfound'] = 'That folder no longer exists.';
+	$lang['strvaultsearchusers'] = 'Type a username or email';
+	$lang['strvaultsearchgroups'] = 'Type a group';
+	$lang['strvaultnomatch'] = 'No match';
+	$lang['strvaultpickfromlist'] = 'Pick a name from the list.';
 	$lang['strvaultfolders'] = 'Folders';
 	$lang['strvaultfoldersintro'] = 'Group servers in the left tree. Everyone sees the same folders.';
 	$lang['strvaultnofolders'] = 'No folders yet.';

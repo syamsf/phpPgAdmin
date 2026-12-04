@@ -71,7 +71,9 @@ CREATE TABLE users (
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT,
   last_seen_at TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  -- From the sign-in proxy's email header (sso); '' when it sends none.
+  email TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE user_groups (
   username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,

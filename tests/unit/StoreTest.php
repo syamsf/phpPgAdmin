@@ -35,6 +35,10 @@ function test_v1_file_is_migrated_and_keeps_its_rows() {
 		status TEXT NOT NULL DEFAULT \'active\', created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
 	$v1->exec("INSERT INTO servers (\"key\", name, source, host, default_db, created_at, updated_at)
 		VALUES ('obs', 'OBS', 'ui', 'pgb.internal', 'postgres', 't', 't')");
+	// Every real file has the users table (later migrations change it).
+	$v1->exec('CREATE TABLE users (username TEXT PRIMARY KEY, display_name TEXT NOT NULL DEFAULT \'\', password_hash TEXT,
+		disabled INTEGER NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT, last_seen_at TEXT,
+		created_at TEXT NOT NULL)');
 	$v1->exec('PRAGMA user_version = 1');
 	$v1 = null;
 
@@ -59,11 +63,15 @@ function test_v2_file_is_migrated() {
 		pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1)))');
 	$v2->exec("INSERT INTO servers (\"key\", name, source, host, default_db, created_at, updated_at)
 		VALUES ('obs', 'OBS', 'ui', 'pgb.internal', 'postgres', 't', 't')");
+	// Every real file has the users table (later migrations change it).
+	$v2->exec('CREATE TABLE users (username TEXT PRIMARY KEY, display_name TEXT NOT NULL DEFAULT \'\', password_hash TEXT,
+		disabled INTEGER NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT, last_seen_at TEXT,
+		created_at TEXT NOT NULL)');
 	$v2->exec('PRAGMA user_version = 2');
 	$v2 = null;
 
 	$pdo = VaultStore::open($path);
-	assert_same(3, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(VaultStore::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
 	assert_same(array('obs', null), $pdo->query('SELECT "key", folder_id FROM servers')->fetch(PDO::FETCH_NUM));
 	assert_same('0', (string)$pdo->query('SELECT COUNT(*) FROM server_folders')->fetchColumn());
 	$pdo->exec("INSERT INTO server_folders (name, created_at, updated_at) VALUES ('Live', 't', 't')");
@@ -71,6 +79,19 @@ function test_v2_file_is_migrated() {
 	$pdo->exec("DELETE FROM server_folders");
 	assert_same(array(null), $pdo->query('SELECT folder_id FROM servers')->fetch(PDO::FETCH_NUM));
 	VaultStore::open($path);
+}
+
+function test_v3_file_gets_user_emails() {
+	$path = unit_tmp() . '/v.sqlite';
+	$pdo = VaultStore::open($path);
+	$pdo->exec("INSERT INTO users (username, created_at) VALUES ('old', 't')");
+	// Back to a v3 file: the users table without the email column.
+	$pdo->exec('ALTER TABLE users DROP COLUMN email');
+	$pdo->exec('PRAGMA user_version = 3');
+	$pdo = null;
+	$pdo = VaultStore::open($path);
+	assert_same(4, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(array('old', ''), $pdo->query("SELECT username, email FROM users")->fetch(PDO::FETCH_NUM));
 }
 
 function test_delete_server_cascades() {

@@ -1967,6 +1967,61 @@ a.vault-button:focus-visible {
 	display: inline;
 	margin: 0;
 }
+/* Search picker of the share panel (js/vault.js): the list opens under the
+   box. Same look as the login page's .vault-select-list. */
+.vault-combo {
+	position: relative;
+}
+.vault-combo-input {
+	width: 100%;
+	box-sizing: border-box;
+}
+.vault-combo-list {
+	position: absolute;
+	z-index: 20;
+	inset-inline: 0;
+	top: calc(100% + 2px);
+	max-height: 16em;
+	overflow: auto;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 4px 0;
+	list-style: none;
+	border: 1px solid #b9b49c;
+	background: #fff;
+	color: #1a1a1a;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+.vault-combo-option {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 6px 12px;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.vault-combo-option:hover,
+.vault-combo-option[aria-selected="true"] {
+	background: #e2ecf7;
+}
+.vault-combo-active {
+	outline: 2px solid #2a5d9f;
+	outline-offset: -2px;
+}
+.vault-combo-email {
+	color: #4a4838;
+	font-size: 12px;
+}
+.vault-combo-empty {
+	padding: 6px 12px;
+	color: #4a4838;
+	font-style: italic;
+}
+.vault-combo-option[hidden],
+.vault-combo-empty[hidden],
+.vault-combo-list[hidden] {
+	display: none;
+}
 /* Server folders on the Servers admin page */
 .vault-folders {
 	margin-bottom: 20px;

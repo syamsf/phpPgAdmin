@@ -11,7 +11,7 @@ class VaultConfig {
 
 	/**
 	 * @return array auth_mode, admin_group, trusted_proxies (list), user_header,
-	 *   groups_header, key_file, key, db_path, servers_allow_ui (bool),
+	 *   groups_header, email_header, key_file, key, db_path, servers_allow_ui (bool),
 	 *   signout_url, idle_minutes (int), ui_defaults (array)
 	 * @throws VaultError
 	 */
@@ -46,7 +46,9 @@ class VaultConfig {
 
 		$userHeader = self::str($v, 'user_header', 'Remote-User');
 		$groupsHeader = self::str($v, 'groups_header', 'Remote-Groups');
-		foreach (array('AUTH_USER_HEADER' => $userHeader, 'AUTH_GROUPS_HEADER' => $groupsHeader) as $name => $header) {
+		$emailHeader = self::str($v, 'email_header', 'Remote-Email');
+		foreach (array('AUTH_USER_HEADER' => $userHeader, 'AUTH_GROUPS_HEADER' => $groupsHeader,
+				'AUTH_EMAIL_HEADER' => $emailHeader) as $name => $header) {
 			if (!preg_match('/^[A-Za-z0-9-]+$/', $header)) {
 				throw new VaultError($name . ' must be a header name made of letters, digits and dashes.');
 			}
@@ -68,6 +70,7 @@ class VaultConfig {
 			'trusted_proxies' => $proxies,
 			'user_header' => $userHeader,
 			'groups_header' => $groupsHeader,
+			'email_header' => $emailHeader,
 			'key_file' => self::str($v, 'key_file'),
 			'key' => self::str($v, 'key'),
 			'db_path' => $dbPath,

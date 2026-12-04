@@ -228,6 +228,9 @@
 		// groups. (AUTH_USER_HEADER, AUTH_GROUPS_HEADER)
 		'user_header' => 'Remote-User',
 		'groups_header' => 'Remote-Groups',
+		// sso only: the header with the person's email, shown next to their
+		// username when sharing a login. Optional. (AUTH_EMAIL_HEADER)
+		'email_header' => 'Remote-Email',
 
 		// Key that encrypts saved passwords: base64 of exactly 32 random
 		// bytes (openssl rand -base64 32). Keep it out of the web root and

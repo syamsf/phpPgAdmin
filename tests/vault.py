@@ -1559,6 +1559,30 @@ def test_servers_allow_ui_off():
     check(key not in c.get("servers_admin.php")[1], "the UI server wasn't deleted with SERVERS_ALLOW_UI=false")
 
 
+# --- Share panel: the user picker shows each user's email
+
+@test
+def test_share_picker_shows_email():
+    name = uniq("mailer")
+    c = who(name, "dba")
+    c.opener.addheaders.append(("Remote-Email", "%s@example.com" % name))
+    c.get("intro.php")
+    bare = uniq("nomail")
+    who(bare, "dba").get("intro.php")
+    cid = rot_shared("picker " + uuid.uuid4().hex[:6])
+    page = admin_get(boss(), id=cid)
+    opt = re.search(r'<option value="%s"[^>]*>[^<]*</option>' % re.escape(name), page)
+    check(opt, "%s isn't in the user dropdown" % name)
+    check('data-email="%s@example.com"' % name in opt.group(0), "no data-email: %r" % opt.group(0))
+    check(">%s (%s@example.com)</option>" % (name, name) in opt.group(0), "the option doesn't read 'user (email)': %r" % opt.group(0))
+    opt = re.search(r'<option value="%s"[^>]*>[^<]*</option>' % re.escape(bare), page)
+    check(opt and ">%s</option>" % bare in opt.group(0) and "data-email" not in opt.group(0), "a user without email: %r" % (opt and opt.group(0)))
+    check(re.search(r'<select id="vault-principal-user"[^>]*data-vault-combo', page), "the user dropdown isn't marked for the picker")
+    # A later sign-in without the header keeps the email.
+    who(name, "dba").get("intro.php")
+    check('data-email="%s@example.com"' % name in admin_get(boss(), id=cid), "the email was lost")
+
+
 # --- Server folders: VaultFolders, the tree and the Servers page
 
 FOLDERS_BOOT = 'require_once "./classes/vault/VaultFolders.php"; $folders = new VaultFolders($db, $audit); '

@@ -230,6 +230,7 @@ or with an empty password. Create a normal login role for yourself, or set
 | `AUTH_TRUSTED_PROXIES` | | `sso` only, and required there. Addresses or CIDRs of the sign-in proxy, separated by commas or spaces, e.g. `10.0.0.5/32`. Requests from any other address get HTTP 403. |
 | `AUTH_USER_HEADER` | `Remote-User` | `sso` only. The header with the username. |
 | `AUTH_GROUPS_HEADER` | `Remote-Groups` | `sso` only. The header with the groups, comma separated. |
+| `AUTH_EMAIL_HEADER` | `Remote-Email` | `sso` only, optional. The header with the person's email, shown next to their username when an admin shares a login. Kept from the last sign-in that sent it. |
 | `AUTH_SIGNOUT_URL` | | `sso` only. The proxy's sign-out page. Without it the top bar has no Sign out. |
 | `AUTH_IDLE_MINUTES` | `30` | Minutes without a request before the session is cleared. `0` turns it off. |
 | `VAULT_KEY_FILE` | | File with the key that encrypts saved passwords (see [Signing in](#signing-in)). Wins over `VAULT_KEY`. |

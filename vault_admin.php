@@ -217,6 +217,17 @@
 	}
 
 	/** The sharing panel of one shared login (a row of sharedAll()). */
+	/**
+	 * Marks a select for the search picker of js/vault.js (a text box with
+	 * a list that opens under it); the select itself works without it.
+	 */
+	function vaultComboAttrs($placeholder) {
+		global $lang;
+		return ' data-vault-combo="" data-combo-placeholder="' . htmlspecialchars($placeholder) . '"'
+			. ' data-combo-nomatch="' . htmlspecialchars($lang['strvaultnomatch']) . '"'
+			. ' data-combo-required="' . htmlspecialchars($lang['strvaultpickfromlist']) . '"';
+	}
+
 	function vaultPanel($row) {
 		global $misc, $lang, $vault, $vault_share_form;
 
@@ -229,7 +240,7 @@
 			$shares = $vault->creds->shares($id);
 			$activity = $vault->audit->forCredential($id, 5);
 			foreach ($vault->users->all() as $user) {
-				if (!$user['disabled']) $users[$user['username']] = $user['display_name'];
+				if (!$user['disabled']) $users[$user['username']] = $user['email'];
 				foreach ($user['groups'] as $group) $groups[$group] = true;
 			}
 			foreach ($vault->creds->groupPrincipals() as $group) $groups[$group] = true;
@@ -266,19 +277,23 @@
 		$hidden = ' hidden="hidden"';
 		echo "<div class=\"vault-field\"", $isUser ? '' : $hidden, "><label for=\"vault-principal-user\">",
 			htmlspecialchars($lang['strvaultprincipaluser']), "</label>",
-			"<select id=\"vault-principal-user\" name=\"principal\" required=\"required\"", $isUser ? '' : $disabled, ">\n",
+			"<select id=\"vault-principal-user\" name=\"principal\" required=\"required\"", $isUser ? '' : $disabled,
+			vaultComboAttrs($lang['strvaultsearchusers']), ">\n",
 			"<option value=\"\">", htmlspecialchars($lang['strvaultchooseuser']), "</option>\n";
-		foreach ($users as $user => $name) {
+		// "username (email)", the email when the sign-in proxy sent one.
+		foreach ($users as $user => $email) {
 			$user = (string) $user;
-			$name = (string) $name;
+			$email = (string) $email;
 			echo "<option value=\"", htmlspecialchars($user), "\"",
+				$email !== '' ? ' data-email="' . htmlspecialchars($email) . '"' : '',
 				($isUser && $vault_share_form['principal'] === $user) ? ' selected="selected"' : '', ">",
-				htmlspecialchars($name !== '' && $name !== $user ? "{$user} ({$name})" : $user), "</option>\n";
+				htmlspecialchars($email !== '' ? "{$user} ({$email})" : $user), "</option>\n";
 		}
 		echo "</select></div>\n";
 		echo "<div class=\"vault-field\"", $isUser ? $hidden : '', "><label for=\"vault-principal-group\">",
 			htmlspecialchars($lang['strvaultprincipalgroup']), "</label>",
-			"<select id=\"vault-principal-group\" name=\"principal\" required=\"required\"", $isUser ? $disabled : '', ">\n",
+			"<select id=\"vault-principal-group\" name=\"principal\" required=\"required\"", $isUser ? $disabled : '',
+			vaultComboAttrs($lang['strvaultsearchgroups']), ">\n",
 			"<option value=\"\">", htmlspecialchars($lang['strvaultchoosegroup']), "</option>\n";
 		foreach (array_keys($groups) as $group) {
 			$group = (string) $group;

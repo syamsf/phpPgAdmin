@@ -33,16 +33,23 @@ class VaultUsers {
 		$this->audit = $audit;
 	}
 
-	/** Records a visit: adds the row on the first one. */
-	public function seen(string $username): void {
+	/**
+	 * Records a visit: adds the row on the first one. A non-empty $email
+	 * (from the sign-in proxy) replaces the stored one; '' keeps it.
+	 */
+	public function seen(string $username, string $email = ''): void {
 		$now = VaultStore::now();
-		$stmt = $this->db->prepare('SELECT last_seen_at FROM users WHERE username = :u');
+		$stmt = $this->db->prepare('SELECT last_seen_at, email FROM users WHERE username = :u');
 		$stmt->execute(array(':u' => $username));
 		$row = $stmt->fetch();
 		if ($row === false) {
-			$this->db->prepare('INSERT OR IGNORE INTO users (username, last_seen_at, created_at) VALUES (:u, :now, :now)')
-				->execute(array(':u' => $username, ':now' => $now));
+			$this->db->prepare('INSERT OR IGNORE INTO users (username, email, last_seen_at, created_at) VALUES (:u, :e, :now, :now)')
+				->execute(array(':u' => $username, ':e' => $email, ':now' => $now));
 			return;
+		}
+		if ($email !== '' && $email !== $row['email']) {
+			$this->db->prepare('UPDATE users SET email = :e WHERE username = :u')
+				->execute(array(':u' => $username, ':e' => $email));
 		}
 		$stale = gmdate('Y-m-d\TH:i:s\Z', time() - self::SEEN_INTERVAL);
 		if ($row['last_seen_at'] === null || $row['last_seen_at'] < $stale) {
@@ -113,7 +120,7 @@ class VaultUsers {
 
 	/**
 	 * Every local account with its groups, sorted by username.
-	 * @return array rows of username, display_name, groups, disabled (bool), last_seen_at, created_at
+	 * @return array rows of username, display_name, email, groups, disabled (bool), last_seen_at, created_at
 	 */
 	public function all(): array {
 		$groups = array();
@@ -121,10 +128,11 @@ class VaultUsers {
 			$groups[$row['username']][] = $row['group_name'];
 		}
 		$out = array();
-		foreach ($this->db->query('SELECT username, display_name, disabled, last_seen_at, created_at FROM users ORDER BY username') as $row) {
+		foreach ($this->db->query('SELECT username, display_name, email, disabled, last_seen_at, created_at FROM users ORDER BY username') as $row) {
 			$out[] = array(
 				'username' => $row['username'],
 				'display_name' => $row['display_name'],
+				'email' => $row['email'],
 				'groups' => isset($groups[$row['username']]) ? $groups[$row['username']] : array(),
 				'disabled' => (int)$row['disabled'] !== 0,
 				'last_seen_at' => $row['last_seen_at'],

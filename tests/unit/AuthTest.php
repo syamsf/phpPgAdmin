@@ -236,3 +236,28 @@ function test_users_seen_and_disabled() {
 	$db->exec("UPDATE users SET disabled = 1 WHERE username = 'alice'");
 	assert_same(true, $users->isDisabled('alice'));
 }
+
+function test_sso_email_header() {
+	$server = auth_server('alice', 'dba') + array('HTTP_REMOTE_EMAIL' => ' Alice@Example.com ');
+	$id = VaultAuth::ssoIdentity($server, auth_cfg(array('email_header' => 'Remote-Email')), $why);
+	assert_same('Alice@Example.com', $id->email);
+	// A custom header, and the default one is then ignored.
+	$server = auth_server('alice') + array('HTTP_REMOTE_EMAIL' => 'no@x.io', 'HTTP_X_EMAIL' => 'a@b.co');
+	assert_same('a@b.co', VaultAuth::ssoIdentity($server, auth_cfg(array('email_header' => 'X-Email')), $why)->email);
+	// Missing or unusable: no email, the sign-in still works.
+	assert_same('', VaultAuth::ssoIdentity(auth_server('alice'), auth_cfg(array('email_header' => 'Remote-Email')), $why)->email);
+	foreach (array('not-an-email', 'a b@c.d', "a@b.c\x01", "a@b\xc3.c", 'a@b@c.d', str_repeat('a', 250) . '@b.cd', '') as $bad) {
+		$server = auth_server('alice') + array('HTTP_REMOTE_EMAIL' => $bad);
+		assert_same('', VaultAuth::ssoIdentity($server, auth_cfg(array('email_header' => 'Remote-Email')), $why)->email,
+			'email ' . var_export($bad, true));
+	}
+	// No email_header in the config (older callers): no email.
+	$server = auth_server('alice') + array('HTTP_REMOTE_EMAIL' => 'a@b.co');
+	assert_same('', VaultAuth::ssoIdentity($server, auth_cfg(), $why)->email);
+}
+
+function test_config_email_header() {
+	assert_same('Remote-Email', VaultConfig::fromConf(auth_conf(array()))['email_header']);
+	assert_same('X-Email', VaultConfig::fromConf(auth_conf(array('email_header' => 'X-Email')))['email_header']);
+	assert_throws('VaultError', function () { VaultConfig::fromConf(auth_conf(array('email_header' => 'X Email'))); }, 'AUTH_EMAIL_HEADER');
+}

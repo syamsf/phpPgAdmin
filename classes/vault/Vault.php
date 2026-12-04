@@ -85,7 +85,7 @@ class Vault {
 				if ($vault->users->isDisabled($identity->username)) {
 					self::fail(403, self::text('strvaultdisabled', 'Your account is disabled.'));
 				}
-				$vault->users->seen($identity->username);
+				$vault->users->seen($identity->username, $identity->email);
 				$vault->identity = $identity;
 				// Idle first: a session it clears is simply bound again.
 				self::applyIdleTimeout($vault->config['idle_minutes']);

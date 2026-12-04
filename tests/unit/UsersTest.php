@@ -202,3 +202,19 @@ function test_failed_write_rolls_back_for_the_next_one() {
 	assert_same(true, $users->isDisabled('alice'));
 	assert_same(1, (int)$db->query("SELECT COUNT(*) FROM users")->fetchColumn());
 }
+
+function test_seen_keeps_the_email() {
+	$u = users_store();
+	$u->seen('alice', 'alice@example.com');
+	assert_same('alice@example.com', $u->get('alice')['email']);
+	// A new email replaces it; none (the header missing) keeps it.
+	$u->seen('alice', 'alice@new.example');
+	assert_same('alice@new.example', $u->get('alice')['email']);
+	$u->seen('alice', '');
+	assert_same('alice@new.example', $u->get('alice')['email']);
+	$u->seen('bob');
+	assert_same('', $u->get('bob')['email']);
+	$all = array();
+	foreach ($u->all() as $row) $all[$row['username']] = $row['email'];
+	assert_same(array('alice' => 'alice@new.example', 'bob' => ''), $all);
+}

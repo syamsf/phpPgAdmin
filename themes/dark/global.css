@@ -280,6 +280,12 @@ div.logo a {
 .vault-option-failed .vault-option-meta a { color: #f4a46a; }
 .vault-option[aria-selected="true"] { background: #1c3350; }
 .vault-option-active { outline-color: #6f9fd8; }
+.vault-combo-list { background: #1f1f1f; color: #f0f0f0; border-color: #555; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); }
+.vault-combo-option:hover,
+.vault-combo-option[aria-selected="true"] { background: #1c3350; }
+.vault-combo-active { outline-color: #6f9fd8; }
+.vault-combo-email,
+.vault-combo-empty { color: #c8c8c8; }
 
 /* My saved logins (vault.php) */
 .vault-table-wrap { border-color: #555; }

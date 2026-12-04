@@ -50,6 +50,10 @@ Features:
   sees the same folders in the object tree and on the Servers page. The tree
   filter finds servers in closed folders, and a server's page opens its
   folder. Deleting a folder moves its servers back to the top level
+* Sharing a login: the User and Group fields are search boxes with a list
+  that opens under them; type part of a username or email to filter. Users
+  show their email (from the sign-in proxy's Remote-Email header,
+  AUTH_EMAIL_HEADER), kept from their last sign-in that sent it
 * Destructive buttons on confirmation pages are red and Cancel has the focus.
   Failure messages are styled as errors. Navigation uses proper nav/list
   markup, the login form has labels, contrast fixes in the default theme
@@ -71,6 +75,8 @@ Performance:
   files for changes (OPcache) and has a static /healthz for its health check
 
 Bugs:
+* Sharing a login: after a share, the user dropdown could open upward over
+  itself and close at once, picking the name under the pointer
 * Timestamps were cut to 19 characters in the collapsed view, dropping
   fractional seconds and the time zone
 * The SQL page said "SQL executed." even when the query failed

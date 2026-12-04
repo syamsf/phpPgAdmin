@@ -287,8 +287,211 @@
 			var field = radio.form.querySelector('#' + radios[i].getAttribute('data-field'));
 			if (!field) continue;
 			field.disabled = !radios[i].checked;
-			field.parentNode.hidden = !radios[i].checked;
+			(field.closest('.vault-field') || field.parentNode).hidden = !radios[i].checked;
+			var c = combo(field);
+			if (c) c.input.disabled = field.disabled;
 		}
+	});
+
+	/*
+	 * Search picker for the share panel's user and group fields: a
+	 * <select data-vault-combo> becomes a text box with a list that opens
+	 * under it, filtered as you type (username or email). The select stays,
+	 * hidden, and holds the pick, so the form posts the same field. Only a
+	 * name picked from the list (or typed exactly) counts; until then the
+	 * box is invalid, so the form isn't sent.
+	 */
+	function comboUpgrade(select) {
+		if (select.getAttribute('data-combo-ready')) return;
+		select.setAttribute('data-combo-ready', '1');
+		var id = select.id;
+
+		var wrap = el('div', 'vault-combo');
+		var input = document.createElement('input');
+		input.type = 'text';
+		input.className = 'vault-combo-input';
+		input.id = id + '-search';
+		input.autocomplete = 'off';
+		input.spellcheck = false;
+		input.placeholder = select.getAttribute('data-combo-placeholder') || '';
+		input.setAttribute('role', 'combobox');
+		input.setAttribute('aria-autocomplete', 'list');
+		input.setAttribute('aria-expanded', 'false');
+		input.setAttribute('aria-controls', id + '-list');
+		input.disabled = select.disabled;
+
+		var list = el('ul', 'vault-combo-list');
+		list.id = id + '-list';
+		list.setAttribute('role', 'listbox');
+		list.hidden = true;
+		var n = 0;
+		Array.prototype.forEach.call(select.options, function (option) {
+			if (option.value === '') return;
+			var li = el('li', 'vault-combo-option');
+			li.id = id + '-option-' + (n++);
+			li.setAttribute('role', 'option');
+			li.setAttribute('aria-selected', 'false');
+			li.setAttribute('data-value', option.value);
+			li.appendChild(el('strong', null, option.value));
+			var email = option.getAttribute('data-email') || '';
+			if (email) li.appendChild(el('span', 'vault-combo-email', email));
+			li.setAttribute('data-search', (option.value + ' ' + email).toLowerCase());
+			list.appendChild(li);
+		});
+		var empty = el('li', 'vault-combo-empty', select.getAttribute('data-combo-nomatch') || '');
+		empty.setAttribute('role', 'presentation');
+		empty.hidden = true;
+		list.appendChild(empty);
+
+		select.parentNode.insertBefore(wrap, select);
+		wrap.appendChild(input);
+		wrap.appendChild(list);
+		wrap.appendChild(select);
+		select.hidden = true;
+		select.tabIndex = -1;
+		// The box carries the check: a hidden required select can't be focused.
+		select.required = false;
+		var label = document.querySelector('label[for="' + id + '"]');
+		if (label) label.htmlFor = input.id;
+
+		input.value = select.value;
+		comboSync(combo(select));
+	}
+
+	function combo(node) {
+		var wrap = node && node.closest ? node.closest('.vault-combo') : null;
+		if (!wrap) return null;
+		return {
+			wrap: wrap,
+			input: wrap.querySelector('.vault-combo-input'),
+			list: wrap.querySelector('.vault-combo-list'),
+			select: wrap.querySelector('select[data-vault-combo]')
+		};
+	}
+
+	/* The box is valid once the select holds a pick. */
+	function comboSync(c) {
+		c.input.setCustomValidity(c.select.value === '' ? (c.select.getAttribute('data-combo-required') || '') : '');
+	}
+
+	function comboOptions(c) {
+		return Array.prototype.slice.call(c.list.querySelectorAll('[role="option"]'));
+	}
+
+	function comboFilter(c, q) {
+		q = q.trim().toLowerCase();
+		var any = false;
+		comboOptions(c).forEach(function (li) {
+			li.hidden = q !== '' && li.getAttribute('data-search').indexOf(q) === -1;
+			if (!li.hidden) any = true;
+		});
+		c.list.querySelector('.vault-combo-empty').hidden = any;
+		comboActive(c, null);
+	}
+
+	function comboActive(c, li) {
+		comboOptions(c).forEach(function (o) { o.classList.toggle('vault-combo-active', o === li); });
+		if (li) {
+			c.input.setAttribute('aria-activedescendant', li.id);
+			li.scrollIntoView({ block: 'nearest' });
+		} else {
+			c.input.removeAttribute('aria-activedescendant');
+		}
+	}
+
+	function comboOpen(c) {
+		if (!c.list.hidden) return;
+		// Showing the current pick: list everyone; otherwise what's typed.
+		comboFilter(c, c.input.value === c.select.value ? '' : c.input.value);
+		c.list.hidden = false;
+		c.input.setAttribute('aria-expanded', 'true');
+	}
+
+	function comboClose(c) {
+		c.list.hidden = true;
+		c.input.setAttribute('aria-expanded', 'false');
+		comboActive(c, null);
+	}
+
+	function comboChoose(c, value) {
+		c.select.value = value;
+		c.input.value = value;
+		comboOptions(c).forEach(function (o) { o.setAttribute('aria-selected', o.getAttribute('data-value') === value ? 'true' : 'false'); });
+		comboSync(c);
+		comboClose(c);
+		c.select.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	/* Leaving the box: text that is exactly a name picks it. */
+	function comboSettle(c) {
+		var typed = c.input.value.trim();
+		if (typed !== c.select.value && comboOptions(c).some(function (o) { return o.getAttribute('data-value') === typed; })) {
+			comboChoose(c, typed);
+		}
+		comboClose(c);
+	}
+
+	document.addEventListener('input', function (e) {
+		var c = combo(e.target);
+		if (!c || e.target !== c.input) return;
+		if (c.select.value !== '' && c.input.value !== c.select.value) {
+			c.select.value = '';
+			comboSync(c);
+		}
+		comboOpen(c);
+		comboFilter(c, c.input.value);
+	});
+
+	document.addEventListener('click', function (e) {
+		var c = combo(e.target);
+		if (c && e.target === c.input) comboOpen(c);
+	});
+
+	// mousedown, not click: the box keeps the focus, so it doesn't close first.
+	document.addEventListener('mousedown', function (e) {
+		var li = e.target.closest ? e.target.closest('.vault-combo-option') : null;
+		var c = li && combo(li);
+		if (!c) return;
+		e.preventDefault();
+		comboChoose(c, li.getAttribute('data-value'));
+	});
+
+	document.addEventListener('keydown', function (e) {
+		var c = combo(e.target);
+		if (!c || e.target !== c.input) return;
+		var open = !c.list.hidden;
+		var shown = comboOptions(c).filter(function (o) { return !o.hidden; });
+		var active = c.list.querySelector('.vault-combo-active');
+		var i = shown.indexOf(active);
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			if (!open) { comboOpen(c); shown = comboOptions(c).filter(function (o) { return !o.hidden; }); i = -1; }
+			if (!shown.length) return;
+			i = e.key === 'ArrowDown' ? Math.min(i + 1, shown.length - 1) : Math.max(i - 1, 0);
+			comboActive(c, shown[i]);
+		} else if (e.key === 'Enter' && open) {
+			var pick = active || (shown.length === 1 ? shown[0] : null);
+			e.preventDefault();
+			if (pick) comboChoose(c, pick.getAttribute('data-value'));
+		} else if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			e.stopPropagation();
+			comboClose(c);
+		} else if (e.key === 'Tab' && open) {
+			comboSettle(c);
+		}
+	});
+
+	document.addEventListener('focusout', function (e) {
+		var c = combo(e.target);
+		if (!c || e.target !== c.input) return;
+		setTimeout(function () {
+			if (!c.wrap.contains(document.activeElement)) comboSettle(c);
+		}, 0);
+	});
+
+	document.addEventListener('ppa:load', function () {
+		Array.prototype.forEach.call(document.querySelectorAll('select[data-vault-combo]'), comboUpgrade);
 	});
 
 	// Shared login form (vault_admin.php): the Database field follows the

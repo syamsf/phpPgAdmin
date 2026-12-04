@@ -97,8 +97,23 @@ class VaultAuth {
 		}
 
 		$groups = self::header($server, $cfg['groups_header']);
+		$email = isset($cfg['email_header']) ? self::header($server, $cfg['email_header']) : null;
 		return new VaultIdentity($user, self::parseGroups($groups === null ? '' : $groups),
-			$cfg['admin_group'], 'sso');
+			$cfg['admin_group'], 'sso', self::cleanEmail($email));
+	}
+
+	/**
+	 * The email header's value when it looks like one address (at most 254
+	 * bytes, valid UTF-8, one "@", no spaces or control characters), else ''.
+	 * It is only shown to admins, never used to decide anything.
+	 */
+	public static function cleanEmail(?string $email): string {
+		$email = $email === null ? '' : trim($email);
+		if ($email === '' || strlen($email) > 254 || !preg_match('//u', $email)
+			|| !preg_match('/^[^@\s\x00-\x1F\x7F]+@[^@\s\x00-\x1F\x7F]+$/D', $email)) {
+			return '';
+		}
+		return $email;
 	}
 
 	private static function header(array $server, string $name) {

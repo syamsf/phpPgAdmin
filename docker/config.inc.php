@@ -152,6 +152,7 @@ $conf['vault'] = array(
 	'trusted_proxies' => ppa_env('AUTH_TRUSTED_PROXIES', ''),
 	'user_header' => ppa_env('AUTH_USER_HEADER', 'Remote-User'),
 	'groups_header' => ppa_env('AUTH_GROUPS_HEADER', 'Remote-Groups'),
+	'email_header' => ppa_env('AUTH_EMAIL_HEADER', 'Remote-Email'),
 	'key_file' => ppa_env('VAULT_KEY_FILE', ''),
 	'key' => ppa_env('VAULT_KEY', ''),
 	'db_path' => ppa_env('VAULT_DB_PATH', '/data/vault.sqlite'),
