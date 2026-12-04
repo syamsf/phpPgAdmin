@@ -75,6 +75,9 @@ Performance:
   files for changes (OPcache) and has a static /healthz for its health check
 
 Bugs:
+* A new release's styles could stay hidden for a day: themes/global.css
+  (imported by every theme without a version) was cached by the browser.
+  It is now checked again on every load
 * Sharing a login: after a share, the user dropdown could open upward over
   itself and close at once, picking the name under the pointer
 * Timestamps were cut to 19 characters in the collapsed view, dropping

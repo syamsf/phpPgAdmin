@@ -1,4 +1,4 @@
-@import url(../global.css);
+@import url(../global.css?base);
 @import url(//maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css);
 /**
  * Default style sheet

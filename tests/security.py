@@ -674,6 +674,22 @@ def test_intro_hides_php_version(c):
           "intro.php shows the PHP version")
 
 
+@test
+def test_static_cache_headers(c):
+    """Versioned CSS/JS is cached for good; unversioned CSS/JS (the theme's
+    @import of themes/global.css) is checked again on every load, so a new
+    release's styles are never hidden behind a cached copy."""
+    for path, want in (("themes/default/global.css?v=x", "immutable"), ("js/app.js?v=x", "immutable"),
+                       ("themes/global.css", "no-cache"), ("js/vault.js", "no-cache")):
+        p, _, q = path.partition("?")
+        c._open(c.base + path)
+        cc = c.headers.get("Cache-Control", "")
+        check(c.status == 200 and want in cc, "%s: HTTP %s, Cache-Control %r" % (path, c.status, cc))
+    check("immutable" not in c.headers.get("Cache-Control", ""), "unversioned JS is immutable")
+    check("@import url(../global.css?base)" in c.get("themes/default/global.css")[1], "the default theme does not import the base sheet at its new URL")
+    c._open(c.base + "themes/global.css?base")
+    check(c.status == 200 and "no-cache" in c.headers.get("Cache-Control", ""), "the imported URL is cached: %r" % c.headers.get("Cache-Control"))
+
 def main(base, server, user, password):
     global USER, PASSWORD
     USER, PASSWORD = user, password
