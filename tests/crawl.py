@@ -450,8 +450,10 @@ def check_data_grid(fetch, check, failures, base, server):
     # column (fixtures.sql makes it on PostgreSQL 12+): the form shows those
     # read-only, and saving sets the other columns only, not "id"='1', which
     # PostgreSQL refuses ("can only be updated to DEFAULT").
-    form = html.unescape(get(table("locked_cols", action="confeditrow", page="1", strings="collapsed", **{"key[id]": "1"})))
-    if "Edit row" in form and "label_len" in form:
+    if "has_locked_cols" in sql_grid("SELECT 'has_' || 'locked_cols' AS t WHERE to_regclass('public.locked_cols') IS NOT NULL"):
+        form = html.unescape(get(table("locked_cols", action="confeditrow", page="1", strings="collapsed", **{"key[id]": "1"})))
+        if "label_len" not in form:
+            failures.append("locked_cols edit form -> expected the label_len row")
         for col in ("id", "label_len"):
             if re.search(r'name="(values|format|types|nulls)\[%s\]"' % col, form):
                 failures.append("locked_cols edit form -> %s must not be an input" % col)
