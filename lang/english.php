@@ -316,6 +316,7 @@
 	$lang['streditrow'] = 'Edit row';
 	$lang['strrowupdated'] = 'Row updated.';
 	$lang['strrowupdatedbad'] = 'Row update failed.';
+	$lang['strgeneratednoedit'] = 'Generated, not editable';
 	$lang['strdeleterow'] = 'Delete Row';
 	$lang['strconfdeleterow'] = 'Are you sure you want to delete this row?';
 	$lang['strrowdeleted'] = 'Row deleted.';

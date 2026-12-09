@@ -153,6 +153,23 @@
 					$attrs->fields['attnotnull'] = $data->phpBool($attrs->fields['attnotnull']);
 					$id = (($i % 2) == 0 ? '1' : '2');
 
+					// A GENERATED ALWAYS identity column (PostgreSQL 10+) or a generated
+					// column (PostgreSQL 12+) can't be set by UPDATE: show its value
+					// read-only and post nothing for it, so the save leaves it out
+					if (($attrs->fields['attidentity'] ?? '') == 'a' || !empty($attrs->fields['attgenerated'] ?? '')) {
+						echo "<tr class=\"data{$id}\">\n";
+						echo "<td style=\"white-space:nowrap;\">", $misc->printVal($attrs->fields['attname']), "</td>";
+						echo "<td style=\"white-space:nowrap;\">",
+							$misc->printVal($data->formatType($attrs->fields['type'], $attrs->fields['atttypmod'])), "</td>";
+						echo "<td colspan=\"2\" style=\"white-space:nowrap;\">{$lang['strgeneratednoedit']}</td>";
+						echo "<td id=\"row_att_{$attrs->fields['attnum']}\" style=\"white-space:nowrap;\">",
+							$misc->printVal($rs->fields[$attrs->fields['attname']], $attrs->fields['type'], array('null' => true)), "</td>";
+						echo "</tr>\n";
+						$i++;
+						$attrs->moveNext();
+						continue;
+					}
+
 					// Initialise variables
 					if (!isset($_REQUEST['format'][$attrs->fields['attname']]))
 						$_REQUEST['format'][$attrs->fields['attname']] = 'VALUE';

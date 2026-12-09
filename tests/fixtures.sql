@@ -93,6 +93,20 @@ INSERT INTO public.oddities VALUES
     (2, '', '2024-03-01 00:00:00+00', '2024-03-01 00:00:00', ''),
     (3, '100% under_score', NULL, NULL, NULL);
 
+-- Columns an UPDATE cannot set: GENERATED ALWAYS identity (PostgreSQL 10+)
+-- and generated (12+). EXECUTE, so the file still loads on older versions.
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int >= 120000 THEN
+        EXECUTE 'CREATE TABLE public.locked_cols (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            label text,
+            label_len int GENERATED ALWAYS AS (length(label)) STORED
+        )';
+        EXECUTE 'INSERT INTO public.locked_cols (label) VALUES (''alpha''), (''beta'')';
+    END IF;
+END $$;
+
 CREATE ROLE reader LOGIN PASSWORD 'reader';
 CREATE ROLE staff;
 GRANT staff TO reader;

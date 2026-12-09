@@ -446,6 +446,24 @@ def check_data_grid(fetch, check, failures, base, server):
             if not trail or "table=big" in trail.group(0):
                 failures.append("SQL tab save -> expected a trail without the row's table")
 
+    # Edit row of a table with a GENERATED ALWAYS identity key and a generated
+    # column (fixtures.sql makes it on PostgreSQL 12+): the form shows those
+    # read-only, and saving sets the other columns only, not "id"='1', which
+    # PostgreSQL refuses ("can only be updated to DEFAULT").
+    form = html.unescape(get(table("locked_cols", action="confeditrow", page="1", strings="collapsed", **{"key[id]": "1"})))
+    if "Edit row" in form and "label_len" in form:
+        for col in ("id", "label_len"):
+            if re.search(r'name="(values|format|types|nulls)\[%s\]"' % col, form):
+                failures.append("locked_cols edit form -> %s must not be an input" % col)
+        if not re.search(r'name="values\[label\]"', form):
+            failures.append("locked_cols edit form -> expected an input for label")
+        status, saved = fetch(base + "display.php", dict(db, **table("locked_cols",
+            action="editrow", save="Save", page="1", strings="collapsed", **{"key[id]": "1", "values[label]": "gamma",
+            "types[label]": "text", "format[label]": "VALUE"})))
+        check("POST display.php editrow locked_cols", status, saved)
+        if "Row updated." not in html.unescape(saved):
+            failures.append("locked_cols save -> expected Row updated.")
+
     # System catalogs are never edited from query results
     for sql in ("SELECT * FROM pg_catalog.pg_namespace", "SELECT * FROM information_schema.sql_features"):
         if "action=confeditrow" in sql_grid(sql):
