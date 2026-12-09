@@ -139,7 +139,12 @@
 			echo $misc->csrfField();
 			$elements = 0;
 			$error = true;
-			if ($rs->recordCount() == 1 && $attrs->recordCount() > 0) {
+			// browseRow() gives an error code, not rows, when its SELECT fails (the
+			// table is gone or renamed, no SELECT right...): the SQL error is shown
+			// already, so offer only Cancel
+			if (!is_object($rs)) {
+			}
+			elseif ($rs->recordCount() == 1 && $attrs->recordCount() > 0) {
 				echo "<table>\n";
 
 				// Output table header
@@ -303,7 +308,12 @@
 			echo "<form action=\"display.php\" method=\"post\">\n";
 			echo $misc->form;
 
-			if ($rs->recordCount() == 1) {
+			// An error code, not rows, when the SELECT failed: the SQL error is
+			// shown already, so offer only Cancel
+			if (!is_object($rs)) {
+				echo "<input type=\"submit\" name=\"cancel\" value=\"{$lang['strcancel']}\" />\n";
+			}
+			elseif ($rs->recordCount() == 1) {
 				echo "<p>{$lang['strconfdeleterow']}</p>\n";
 
 				$fkinfo = array();

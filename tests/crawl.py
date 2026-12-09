@@ -466,6 +466,23 @@ def check_data_grid(fetch, check, failures, base, server):
         if "Row updated." not in html.unescape(saved):
             failures.append("locked_cols save -> expected Row updated.")
 
+    # Edit and Delete of a row whose table is gone (dropped or renamed since
+    # its grid was shown, or a stale link): the SQL error, a Cancel button and
+    # no Save/Delete, not a PHP fatal error half way through the page.
+    for action in ("confeditrow", "confdelrow"):
+        url = base + "display.php?" + urllib.parse.urlencode(dict(db, **table("no_such_table",
+            action=action, page="1", strings="collapsed", **{"key[id]": "1"})))
+        status, body = fetch(url)
+        if status != 200 or "does not exist" not in body or 'name="cancel"' not in body \
+                or 'name="save"' in body or 'name="yes"' in body:
+            failures.append("%s -> expected the SQL error and only Cancel (status %s)" % (url, status))
+        # ...and Cancel, which browses the table, doesn't fail either
+        status, body = fetch(base + "display.php", dict(db, **table("no_such_table",
+            action=action[4:], cancel="Cancel", page="1", strings="collapsed", **{"key[id]": "1"})))
+        if status != 200 or "does not exist" not in body or "</html>" not in body:
+            failures.append("POST display.php %s cancel no_such_table -> expected the SQL error page (status %s)"
+                            % (action[4:], status))
+
     # System catalogs are never edited from query results
     for sql in ("SELECT * FROM pg_catalog.pg_namespace", "SELECT * FROM information_schema.sql_features"):
         if "action=confeditrow" in sql_grid(sql):
