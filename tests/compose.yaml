@@ -59,6 +59,20 @@ services:
       db:
         condition: service_healthy
 
+  # pg_dump for structure only; table data exports with the built-in code.
+  app_schema:
+    image: ${PPA_IMAGE:-ppa:test}
+    environment:
+      <<: *app-env
+      PPA_PG_DUMP: schema
+    ports:
+      - "127.0.0.1:${PPA_SCHEMA_PORT:-8083}:8080"
+    depends_on:
+      app:
+        condition: service_started
+      db:
+        condition: service_healthy
+
   # sso with a proxy list that matches none of the test clients: every
   # request must get 403.
   app_strict:

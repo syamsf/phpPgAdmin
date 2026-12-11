@@ -17,6 +17,18 @@
 	// Are we doing a cluster-wide dump or just a per-database dump
 	$dumpall = ($_REQUEST['subject'] == 'server');
 	
+	// With PPA_PG_DUMP=schema pg_dump only ever exports structure: the
+	// export form offers nothing else, and a hand-made request gets this.
+	if ($misc->isDumpEnabled($dumpall) && !$misc->dumpAllows($_REQUEST['what'] ?? null, $dumpall)) {
+		$serverInfo = $misc->getServerInfo();
+		error_log('phpPgAdmin pg_dump refused (PPA_PG_DUMP=schema) for ' . ($serverInfo['username'] ?? '?')
+			. ': what=' . preg_replace('/[^a-z]/i', '', (string) ($_REQUEST['what'] ?? '')));
+		http_response_code(403);
+		header('Content-Type: text/plain');
+		echo $lang['strpgdumpschemaonly'], "\n";
+		exit;
+	}
+
 	// Check that database dumps are enabled.
 	if ($misc->isDumpEnabled($dumpall)) {
 

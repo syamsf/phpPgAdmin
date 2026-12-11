@@ -17,6 +17,7 @@ export PHP_VERSION="${PHP_VERSION:-8.5}"
 export PPA_PORT="${PPA_PORT:-8080}"               # app: sso mode
 export PPA_LOCAL_PORT="${PPA_LOCAL_PORT:-8081}"   # app_local: local mode
 export PPA_STRICT_PORT="${PPA_STRICT_PORT:-8082}" # app_strict: sso, trusts no test client
+export PPA_SCHEMA_PORT="${PPA_SCHEMA_PORT:-8083}" # app_schema: PPA_PG_DUMP=schema
 
 compose() { docker compose -f compose.yaml "$@"; }
 
@@ -53,6 +54,7 @@ python3 dblogin.py "http://127.0.0.1:$PPA_PORT" scoped scoped || status=1
 python3 security.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
 python3 schemaowner.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
 python3 sqlguard.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
+python3 pgdumpschema.py "http://127.0.0.1:$PPA_SCHEMA_PORT" "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
 python3 vault.py "http://127.0.0.1:$PPA_PORT" "http://127.0.0.1:$PPA_LOCAL_PORT" "http://127.0.0.1:$PPA_STRICT_PORT" || status=1
 
 # Headless Chrome checks of the JavaScript side (needs Node and Chrome; run
@@ -71,7 +73,7 @@ if [ "${BROWSER:-0}" = 1 ]; then
 fi
 
 # Anything PHP complained about ends up in the Apache error log (container stderr).
-compose logs --no-log-prefix app app_local app_strict 2>&1 \
+compose logs --no-log-prefix app app_local app_strict app_schema 2>&1 \
 	| grep -E "PHP (Fatal error|Parse error|Warning|Notice|Deprecated)" \
 	| sed -E 's/^.*\] (PHP )/\1/; s/\\nStack trace:.*//' \
 	| sort | uniq -c | sort -rn > php-errors.log || true

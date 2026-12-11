@@ -36,7 +36,7 @@
 			case 'dataonly':
 				// Check to see if they have pg_dump set up and if they do, use that
 				// instead of custom dump code
-				if ($misc->isDumpEnabled()
+				if ($misc->dumpAllows('dataonly')
 						&& ($_REQUEST['d_format'] == 'copy' || $_REQUEST['d_format'] == 'sql')) {
 					include('./dbexport.php');
 					exit;
@@ -49,7 +49,7 @@
 			case 'structureonly':
 				// Check to see if they have pg_dump set up and if they do, use that
 				// instead of custom dump code
-				if ($misc->isDumpEnabled()) {
+				if ($misc->dumpAllows('structureonly')) {
 					include('./dbexport.php');
 					exit;
 				}
@@ -57,8 +57,8 @@
 				break;
 			case 'structureanddata':
 				// Check to see if they have pg_dump set up and if they do, use that
-				// instead of custom dump code
-				if ($misc->isDumpEnabled()) {
+				// instead of custom dump code (not with PPA_PG_DUMP=schema)
+				if ($misc->dumpAllows('structureanddata')) {
 					include('./dbexport.php');
 					exit;
 				}

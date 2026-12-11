@@ -34,6 +34,9 @@
 	// You can set these to '' if no dumper is available.
 	$conf['servers'][0]['pg_dump_path'] = '/usr/bin/pg_dump';
 	$conf['servers'][0]['pg_dumpall_path'] = '/usr/bin/pg_dumpall';
+	// true: pg_dump/pg_dumpall export structure only, never rows. Table
+	// and query data then export with the built-in code.
+	$conf['servers'][0]['pg_dump_schema_only'] = false;
 
 	// Optional: give each of these databases its own login instead of one
 	// login for the whole server. They show up under the server in the tree,
@@ -260,6 +263,7 @@
 		'ui_defaults' => array(
 			'pg_dump_path' => '/usr/bin/pg_dump',
 			'pg_dumpall_path' => '/usr/bin/pg_dumpall',
+			'pg_dump_schema_only' => false,
 			'sslrootcert' => '',
 		),
 	);

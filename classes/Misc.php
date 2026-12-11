@@ -28,6 +28,26 @@
 		}
 
 		/**
+		 * Whether this export may run through pg_dump (or pg_dumpall).
+		 * @param $what The export's "what": dataonly, structureonly or structureanddata
+		 * @param $all True for pg_dumpall
+		 */
+		function dumpAllows($what, $all = false) {
+			return self::pgDumpAllows($this->getServerInfo(), $what, $all);
+		}
+
+		/**
+		 * Whether a server's settings let pg_dump (or pg_dumpall) run an
+		 * export: it is set up, and with pg_dump_schema_only (PPA_PG_DUMP=schema)
+		 * the export is structure only.
+		 */
+		static function pgDumpAllows($info, $what, $all = false) {
+			if (!is_array($info) || empty($info[$all ? 'pg_dumpall_path' : 'pg_dump_path']))
+				return false;
+			return empty($info['pg_dump_schema_only']) || $what === 'structureonly';
+		}
+
+		/**
 		 * Sets the href tracking variable
 		 */
 		function setHREF() {

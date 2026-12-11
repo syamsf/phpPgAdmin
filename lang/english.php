@@ -64,6 +64,7 @@
 	$lang['strexportsql'] = 'SQL INSERT statements';
 	$lang['strexportdrop'] = 'Start with DROP statements (replaces what exists when loaded)';
 	$lang['strexportfailed'] = 'Export failed.';
+	$lang['strpgdumpschemaonly'] = 'Export refused: on this server, database, schema and server exports are structure only. Export a table\'s data from its own Export tab.';
 	$lang['strbuiltinroles'] = 'Built-in roles (%d)';
 	$lang['strnoownroles'] = 'No other roles yet.';
 	$lang['strhelpdocs'] = 'PostgreSQL documentation (opens in a new tab)';

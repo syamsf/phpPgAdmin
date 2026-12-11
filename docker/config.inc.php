@@ -105,9 +105,13 @@ if (!function_exists('ppa_env')) {
 
 // PPA_PG_DUMP=false: no pg_dump/pg_dumpall for any server. The Export tabs of
 // servers, databases and schemas go away; tables export with the built-in code.
-$ppa_dump_paths = ppa_env_bool('PPA_PG_DUMP', true)
+// PPA_PG_DUMP=schema: pg_dump/pg_dumpall export structure only, never rows
+// (see Misc::pgDumpAllows()); table and query data export with the built-in code.
+$ppa_pg_dump_schema_only = strtolower((string) ppa_env('PPA_PG_DUMP', '')) === 'schema';
+$ppa_dump_paths = ($ppa_pg_dump_schema_only || ppa_env_bool('PPA_PG_DUMP', true))
 	? array('pg_dump_path' => '/usr/bin/pg_dump', 'pg_dumpall_path' => '/usr/bin/pg_dumpall')
 	: array('pg_dump_path' => '', 'pg_dumpall_path' => '');
+$ppa_dump_paths['pg_dump_schema_only'] = $ppa_pg_dump_schema_only;
 
 foreach (ppa_parse_servers(ppa_env('PPA_SERVERS', 'localhost')) as $i => $server) {
 	$conf['servers'][$i] = $server + array(
