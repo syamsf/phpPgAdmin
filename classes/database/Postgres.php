@@ -236,6 +236,16 @@ class Postgres extends ADODB_base {
 	 * @param $data The bytea data
 	 * @return Data formatted for on-screen display
 	 */
+	/**
+	 * A value for COPY's text format (the built-in COPY export): \N for
+	 * NULL, and backslash, tab, newline and carriage return escaped. A bytea
+	 * value arrives as its text output ("\x..."), which this keeps as it is.
+	 */
+	static function copyText($value) {
+		if ($value === null) return '\\N';
+		return strtr($value, array("\\" => "\\\\", "\t" => "\\t", "\n" => "\\n", "\r" => "\\r"));
+	}
+
 	function escapeBytea($input) {
 		global $data;
 
@@ -1286,8 +1296,9 @@ class Postgres extends ADODB_base {
 
 		if ($field == '') {
 			// This query is made much more complex by the addition of the 'attisserial' field.
-			// The subquery to get that field checks to see if there is an internally dependent
-			// sequence on the field.
+			// The subquery to get that field checks to see if there is a dependent sequence
+			// on the field: deptype 'a' for a serial's (OWNED BY), 'i' for an identity's
+			// (dumped as an identity before attisserial is looked at).
 			// Identity columns (a.attidentity, PostgreSQL 10+) and generated columns
 			// (a.attgenerated, PostgreSQL 12+) are selected too when available.
 			// Identity columns have no entry in pg_attrdef, so 'adsrc' is NULL
@@ -1310,7 +1321,7 @@ class Postgres extends ADODB_base {
 						AND pd.refclassid=pc.tableoid
 						AND pd.refobjid=a.attrelid
 						AND pd.refobjsubid=a.attnum
-						AND pd.deptype='i'
+						AND pd.deptype IN ('a', 'i')
 						AND pc.relkind='S'
 					) IS NOT NULL AS attisserial,
 					pg_catalog.col_description(a.attrelid, a.attnum) AS comment
@@ -1583,8 +1594,8 @@ class Postgres extends ADODB_base {
 		$first = true;
 		while (!$atts->EOF) {
 			$this->fieldClean($atts->fields['attname']);
-			// Statistics first
-			if ($atts->fields['attstattarget'] >= 0) {
+			// Statistics first (the default is NULL on PostgreSQL 17+, -1 before)
+			if ($atts->fields['attstattarget'] !== null && $atts->fields['attstattarget'] >= 0) {
 				if ($first) {
 					$sql .= "\n";
 					$first = false;
@@ -1647,7 +1658,7 @@ class Postgres extends ADODB_base {
 				$nongrant = array_diff($v[2], $v[4]);
 
 				// Skip empty or owner ACEs
-				if (sizeof($v[2]) == 0 || ($v[0] === 'user' && $v[1] == $t->fields['relowner'])) continue;
+				if (sizeof($v[2]) == 0 || (($v[0] === 'user' || $v[0] === 'role') && $v[1] == $t->fields['relowner'])) continue;
 
 				// Change user if necessary
 				if ($this->hasGrantOption() && $v[3] != $t->fields['relowner']) {
@@ -1662,6 +1673,8 @@ class Postgres extends ADODB_base {
 					case 'public':
 						$sql .= "PUBLIC;\n";
 						break;
+					// _parseACL() calls every grantee a role on 8.1+
+					case 'role':
 					case 'user':
 						$this->fieldClean($v[1]);
 						$sql .= "\"{$v[1]}\";\n";
@@ -1698,6 +1711,8 @@ class Postgres extends ADODB_base {
 					case 'public':
 						$sql .= "PUBLIC";
 						break;
+					// _parseACL() calls every grantee a role on 8.1+
+					case 'role':
 					case 'user':
 						$this->fieldClean($v[1]);
 						$sql .= "\"{$v[1]}\"";
@@ -1746,7 +1761,10 @@ class Postgres extends ADODB_base {
 		if ($indexes->recordCount() > 0) {
 			$sql .= "\n-- Indexes\n\n";
 			while (!$indexes->EOF) {
-				$sql .= $indexes->fields['inddef'] . ";\n";
+				// A PRIMARY KEY, UNIQUE or EXCLUDE constraint's index comes
+				// with the constraint in CREATE TABLE (getTableDefPrefix).
+				if (!$this->phpBool($indexes->fields['indisconstraint'] ?? false))
+					$sql .= $indexes->fields['inddef'] . ";\n";
 
 				$indexes->moveNext();
 			}
@@ -1786,6 +1804,41 @@ class Postgres extends ADODB_base {
 		}
 
 		return $sql;
+	}
+
+	/**
+	 * Returns SQL that moves the sequences of a table's serial and identity
+	 * columns past the rows a dump loads (as pg_dump's setval() does), for
+	 * after the table's data. It works out max() when the dump is loaded, so
+	 * it needs no access to the sequences now, and an empty table keeps its
+	 * sequence as it is. The table is named as the data part names it.
+	 * @param $table The table
+	 * @return A string containing the SQL, '' if the table has no such column
+	 * @return null On error
+	 */
+	function getSequenceResetSQL($table) {
+		$atts = $this->getTableAttributes($table);
+		if (!is_object($atts)) return null;
+
+		$sql = '';
+		$f_table = $table;
+		$this->fieldClean($f_table);
+		$l_table = "\"{$f_table}\"";
+		$this->clean($l_table);
+		while (!$atts->EOF) {
+			if ($this->phpBool($atts->fields['attisserial'])) {
+				$column = $atts->fields['attname'];
+				$f_column = $column;
+				$this->fieldClean($f_column);
+				// pg_get_serial_sequence() takes the column name as it is, unquoted.
+				$this->clean($column);
+				$sql .= "SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('{$l_table}', '{$column}'), "
+					. "max(\"{$f_column}\")) FROM \"{$f_table}\" HAVING max(\"{$f_column}\") IS NOT NULL;\n";
+			}
+			$atts->moveNext();
+		}
+
+		return $sql === '' ? '' : "\n-- Sequences\n\n" . $sql;
 	}
 
 	/**
@@ -3655,7 +3708,14 @@ class Postgres extends ADODB_base {
 
 		$sql = "
 			SELECT c2.relname AS indname, i.indisprimary, i.indisunique, i.indisclustered,
-				pg_catalog.pg_get_indexdef(i.indexrelid, 0, true) AS inddef, i.indpred IS NOT NULL AS indpred, i.indisexclusion
+				pg_catalog.pg_get_indexdef(i.indexrelid, 0, true) AS inddef, i.indpred IS NOT NULL AS indpred, i.indisexclusion,
+				EXISTS (
+					SELECT 1 FROM pg_catalog.pg_depend d
+						JOIN pg_catalog.pg_constraint con ON con.oid = d.refobjid
+					WHERE d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.objid = i.indexrelid
+						AND d.refclassid = 'pg_catalog.pg_constraint'::pg_catalog.regclass AND d.deptype = 'i'
+						AND con.contype IN ('p', 'u', 'x')
+				) AS indisconstraint
 			FROM pg_catalog.pg_class c, pg_catalog.pg_class c2, pg_catalog.pg_index i
 			WHERE c.relname = '{$table}' AND pg_catalog.pg_table_is_visible(c.oid)
 				AND c.oid = i.indrelid AND i.indexrelid = c2.oid

@@ -158,16 +158,9 @@
 				while (!$rs->EOF) {
 					$first = true;
 					foreach ($rs->fields as $k => $v) {
-						// Escape value
-						$v = $data->escapeBytea($v);
-						
-						// We add an extra escaping slash onto octal encoded characters
-						$v = preg_replace('/\\\\([0-7]{3})/', '\\\\\1', $v);
-						if ($first) {
-							echo (is_null($v)) ? '\\N' : $v;
-							$first = false;
-						}
-						else echo "\t", (is_null($v)) ? '\\N' : $v;
+						if (!$first) echo "\t";
+						echo Postgres::copyText($v);
+						$first = false;
 					}
 					echo "\n";
 					$rs->moveNext();
@@ -307,6 +300,13 @@
 					echo "\r\n";
 					$rs->moveNext();
 				}
+			}
+
+			// A table's rows as SQL: move its serial and identity sequences past
+			// them, or the next insert after loading reuses one of their ids.
+			if (isset($_REQUEST['table']) && ($format == 'sql' || $format == 'copy')) {
+				$data->conn->setFetchMode(ADODB_FETCH_ASSOC);
+				echo $data->getSequenceResetSQL($_REQUEST['table']);
 			}
 		}
 
