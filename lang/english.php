@@ -86,6 +86,8 @@
 	$lang['strlogintoomany'] = 'The server has no free connections left.';
 	$lang['strloginpgbouncer'] = 'This server is a PgBouncer and refused phpPgAdmin\'s connection settings. An admin needs to mark it as behind PgBouncer.';
 	$lang['strloginnologin'] = 'This role is not allowed to log in.';
+	$lang['strloginnoconnect'] = 'This login may not connect to that database (no CONNECT privilege).';
+	$lang['strdbrefused'] = 'Database %s can\'t be opened with this login.';
 	$lang['strserver'] = 'Server';
 	$lang['strservers'] = 'Servers';
 	$lang['strgroupservers'] = 'Servers in group "%s"';

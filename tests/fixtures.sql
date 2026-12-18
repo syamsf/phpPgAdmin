@@ -115,6 +115,10 @@ GRANT SELECT ON ALL TABLES IN SCHEMA shop TO staff;
 
 CREATE DATABASE ppa_other;
 
+-- Named like Cloud SQL's own database, which nobody may open: the database
+-- list and the tree hide it (tests/dbrefused.py).
+CREATE DATABASE cloudsqladmin;
+
 -- A user that can only get into ppa_other, for tests/dblogin.py. Taking
 -- CONNECT away from PUBLIC on the other databases is what makes a normal
 -- server-wide login (which goes through "postgres") impossible for it.

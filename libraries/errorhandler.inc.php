@@ -49,6 +49,7 @@ function loginErrorReasonKey($detail) {
 		'/unsupported startup parameter/i' => 'strloginpgbouncer',
 		'/password authentication failed|authentication failed for user|no password supplied|password is required/i' => 'strloginbadpassword',
 		'/no pg_hba\.conf entry|pg_hba\.conf rejects/i' => 'strloginhba',
+		'/permission denied for database/i' => 'strloginnoconnect',
 		'/role "[^"]*" does not exist/i' => 'strloginnorole',
 		'/database "[^"]*" does not exist/i' => 'strloginnodb',
 		'/could not translate host name|Name or service not known|nodename nor servname/i' => 'strloginnohost',
@@ -70,6 +71,57 @@ function loginErrorReason($detail) {
 	global $lang;
 	$key = loginErrorReasonKey($detail);
 	return $key === '' ? '' : $lang[$key];
+}
+
+/**
+ * Whether a failed connection says only that this one database turned the
+ * login away (pg_hba.conf, no CONNECT privilege, no such database), so the
+ * login itself still holds: true only for a database other than the one
+ * the login is for (its own database, or the server's default database).
+ * A wrong password or an unreachable server is never just the database.
+ * @param $detail string the server's message (loginErrorDetail)
+ * @param $database string the database that was being opened
+ * @param $loginDatabase string the database the login is for
+ */
+function loginFailureIsDatabaseOnly($detail, $database, $loginDatabase) {
+	$database = (string) $database;
+	if ($detail === '' || $database === '' || $database === (string) $loginDatabase) return false;
+	// libpq can try twice (SSL, then without) and report both: any word of
+	// the password being refused decides.
+	if (loginErrorReasonKey($detail) === 'strloginbadpassword') return false;
+	return (bool) preg_match('/no pg_hba\.conf entry|pg_hba\.conf rejects|permission denied for database'
+		. '|database "[^"]*" does not exist/i', $detail);
+}
+
+/**
+ * The answer when a database turned a working login away (see
+ * loginFailureIsDatabaseOnly): a message in the tree for a tree branch,
+ * otherwise a page that says so. The login stays.
+ */
+function ppa_database_refused($database, $reason) {
+	global $lang, $misc, $plugin_manager;
+
+	$text = sprintf($lang['strdbrefused'], $database);
+	$action = isset($_REQUEST['action']) && is_scalar($_REQUEST['action']) ? (string) $_REQUEST['action'] : '';
+	if ($action === 'tree' || $action === 'subtree') {
+		header('Content-Type: text/xml; charset=UTF-8');
+		header('Cache-Control: no-cache');
+		$attr = function ($v) { return htmlspecialchars($v, ENT_QUOTES | ENT_XML1, 'UTF-8'); };
+		echo "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<tree>\n";
+		echo '<tree text="', $attr($text), '" tooltip="', $attr($reason), '" icon="',
+			$attr($misc->icon('ObjectNotFound')), "\" />\n</tree>\n";
+		return;
+	}
+	// The connection comes before lib.inc.php makes the plugin manager.
+	if (!isset($plugin_manager))
+		$plugin_manager = new PluginManager($_SESSION['webdbLanguage'] ?? 'english');
+	$misc->printHeader($lang['strdatabase']);
+	$misc->printBody();
+	$misc->printTrail('server');
+	echo "<div class=\"message error\" role=\"alert\"><p><strong>", htmlspecialchars($text), "</strong>";
+	if ($reason !== '') echo " ", htmlspecialchars($reason);
+	echo "</p>\n</div>\n";
+	$misc->printFooter();
 }
 
 function Error_Handler($dbms, $fn, $errno, $errmsg, $p1=false, $p2=false)
@@ -109,6 +161,18 @@ function Error_Handler($dbms, $fn, $errno, $errmsg, $p1=false, $p2=false)
 		// reason is in the warning pg_connect() raised just before.
 		$loginErrorDetail = loginErrorDetail($errmsg);
 		$loginErrorReason = loginErrorReason($loginErrorDetail);
+		// One database refusing a login that works (the tree reopening
+		// Cloud SQL's cloudsqladmin, say) doesn't end the login: only that
+		// database can't be opened. Not a failed login for the vault either.
+		$_failed_db = is_string($p2) ? $p2 : '';
+		$_login_info = isset($misc) ? $misc->getServerInfo() : null;
+		$_login_db = $_login_info['database'] ?? $_login_info['defaultdb'] ?? 'postgres';
+		if (!empty($_failed_login) && loginFailureIsDatabaseOnly($loginErrorDetail, $_failed_db, $_login_db)) {
+			error_log('phpPgAdmin could not open database ' . $_failed_db . ': '
+				. preg_replace('/\s+/', ' ', $loginErrorDetail));
+			ppa_database_refused($_failed_db, $loginErrorReason);
+			exit;
+		}
 		// The vault's audit row, rate limit and "password needs updating".
 		if (function_exists('ppa_vault_login_failed'))
 			ppa_vault_login_failed($_failed_login, $loginErrorDetail);

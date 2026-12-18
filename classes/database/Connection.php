@@ -50,7 +50,9 @@ class Connection {
 		}
 		if (!$ok) {
 			if ($fn = $adodb->raiseErrorFn)
-				$fn($adodb->databaseType, 'CONNECT', $errno, $err, '', '', $adodb);
+				// As ADOdb's own Connect() does: the host and the database go along
+				// (the error handler tells one refused database from a failed login).
+				$fn($adodb->databaseType, 'CONNECT', $errno, $err, (string) $host, (string) $database, $adodb);
 			$adodb->_connectionID = false;
 		}
 	}

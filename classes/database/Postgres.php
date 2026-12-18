@@ -9,6 +9,11 @@
 include_once('./classes/database/ADODB_base.php');
 
 class Postgres extends ADODB_base {
+	// Databases a cloud provider keeps for itself and lets no user connect to
+	// (Cloud SQL, RDS, Azure). Hidden like template databases: listed, a
+	// click or a remembered tree branch would only fail.
+	const PROVIDER_DATABASES = array('cloudsqladmin', 'rdsadmin', 'azure_maintenance');
+
 	public $major_version = 14;
 	// Max object name length
 	public $_maxNameLen = 63;
@@ -578,7 +583,8 @@ class Postgres extends ADODB_base {
 			$orderby = "ORDER BY pdb.datname";
 
 		if (!$conf['show_system'])
-			$where = ' AND NOT pdb.datistemplate';
+			$where = " AND NOT pdb.datistemplate AND pdb.datname NOT IN ('"
+				. implode("', '", self::PROVIDER_DATABASES) . "')";
 		else
 			$where = ' AND pdb.datallowconn';
 

@@ -205,7 +205,7 @@ or with an empty password. Create a normal login role for yourself, or set
 | `PPA_EXTRA_LOGIN_SECURITY` | `true` | Block superuser names and empty passwords on the login page. |
 | `PPA_OWNED_ONLY` | `false` | Only list databases the user owns. This only hides them in the list. |
 | `PPA_SHOW_ADVANCED` | `false` | Show aggregates, types, operators, casts and so on. |
-| `PPA_SHOW_SYSTEM` | `false` | Show system objects. |
+| `PPA_SHOW_SYSTEM` | `false` | Show system objects. Off, the database list and the tree also leave out template databases and the ones cloud providers keep for themselves (`cloudsqladmin`, `rdsadmin`, `azure_maintenance`), which no user can open. |
 | `PPA_SHOW_COMMENTS` | `true` | |
 | `PPA_SHOW_OIDS` | `false` | PostgreSQL 11 and older only. |
 | `PPA_DEFAULT_LANG` | `auto` | `auto` follows the browser. Otherwise a file name from `lang/`, e.g. `english`. |
