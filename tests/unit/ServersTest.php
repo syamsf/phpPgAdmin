@@ -234,6 +234,74 @@ function test_pgbouncer_flag_on_ui_servers() {
 	assert_same(array('pgbouncer'), array_keys($changed));
 }
 
+function test_limited_ui_server_gets_a_login_for_its_database_only() {
+	$db = servers_db();
+	$s = servers_for($db);
+	$s->add(servers_form(array('limit_db' => '1')), 'boss');
+	assert_same('1', (string)servers_row($db, 'extra')['limit_db']);
+	assert_same(true, json_decode(servers_audit($db, 'server_added')[0]['detail'], true)['limit_db']);
+	// The same shape as a "/app" server in PPA_SERVERS.
+	$out = $s->confServers(array(), array())[0];
+	assert_same(array('app'), $out['databases']);
+	assert_same('app', $out['defaultdb']);
+	// It doesn't move the server: it can change while the server holds logins.
+	servers_credential($db, 'extra');
+	$s->update('extra', servers_form(), 'boss');
+	assert_same('0', (string)servers_row($db, 'extra')['limit_db']);
+	assert_same(false, isset($s->confServers(array(), array())[0]['databases']));
+	$changed = json_decode(servers_audit($db, 'server_changed')[0]['detail'], true)['changed'];
+	assert_same(array('limit_db'), array_keys($changed));
+}
+
+function test_limited_servers_share_an_address_when_the_database_differs() {
+	$db = servers_db();
+	$s = servers_for($db);
+	$limited = array('limit_db' => '1');
+	$s->add(servers_form($limited), 'boss');
+	$s->add(servers_form($limited + array('key' => 'two', 'name' => 'Two', 'default_db' => 'billing')), 'boss');
+	// The whole server next to them is a login of its own.
+	$s->add(servers_form(array('key' => 'whole', 'name' => 'Whole')), 'boss');
+	assert_throws('VaultError', function () use ($s, $limited) {
+		$s->add(servers_form($limited + array('key' => 'dup')), 'boss');
+	}, 'Extra');
+	assert_throws('VaultError', function () use ($s) {
+		$s->add(servers_form(array('key' => 'dup')), 'boss');
+	}, 'Whole');
+	// Changing the database, lifting the limit or enabling can collide too.
+	assert_throws('VaultError', function () use ($s, $limited) {
+		$s->update('two', servers_form($limited), 'boss');
+	}, 'Extra');
+	assert_throws('VaultError', function () use ($s) {
+		$s->update('two', servers_form(array('default_db' => 'billing')), 'boss');
+	}, 'Whole');
+	$s->setStatus('extra', 'disabled', 'boss');
+	$s->add(servers_form($limited + array('key' => 'three', 'name' => 'Three')), 'boss');
+	assert_throws('VaultError', function () use ($s) {
+		$s->setStatus('extra', 'active', 'boss');
+	}, 'Three');
+}
+
+function test_limited_server_next_to_env_servers() {
+	// An env server with its own database list may hold the same database: its
+	// login would have the same id, so a limited UI server can't join it.
+	$db = servers_db();
+	$s = servers_for($db);
+	$env = servers_env('Scoped', 'h.example') + array('databases' => array('app', 'other'));
+	$env['sslmode'] = 'require';
+	$s->syncEnv(array($env), SRV_T0);
+	assert_same('1', (string)servers_row($db, 'scoped')['limit_db']);
+	assert_throws('VaultError', function () use ($s) {
+		$s->add(servers_form(array('limit_db' => '1')), 'boss');
+	}, 'Scoped');
+	// The env entry goes back to one login: now they can stand side by side.
+	unset($env['databases']);
+	$s->syncEnv(array($env), SRV_T1);
+	assert_same('0', (string)servers_row($db, 'scoped')['limit_db']);
+	$s->add(servers_form(array('limit_db' => '1')), 'boss');
+	// What the config says about databases is passed on as given.
+	assert_same(false, isset($s->confServers(array($env), array())[0]['databases']));
+}
+
 function test_add_inserts_ui_row_and_audits() {
 	$db = servers_db();
 	$s = servers_for($db);

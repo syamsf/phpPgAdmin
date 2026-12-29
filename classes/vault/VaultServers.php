@@ -12,7 +12,7 @@ require_once(__DIR__ . '/VaultAudit.php');
 class VaultServers {
 
 	/** The columns compared to decide whether an env row needs a write. */
-	private const SYNCED = array('name', 'host', 'port', 'sslmode', 'default_db', 'pgbouncer', 'source', 'status');
+	private const SYNCED = array('name', 'host', 'port', 'sslmode', 'default_db', 'pgbouncer', 'limit_db', 'source', 'status');
 
 	private $db;
 	private $audit;
@@ -84,6 +84,7 @@ class VaultServers {
 				'sslmode' => (string)($server['sslmode'] ?? ''),
 				'default_db' => (string)($server['defaultdb'] ?? 'postgres'),
 				'pgbouncer' => empty($server['pgbouncer']) ? 0 : 1,
+				'limit_db' => empty($server['databases']) ? 0 : 1,
 				'source' => 'env',
 				'status' => 'active',
 			);
@@ -106,12 +107,12 @@ class VaultServers {
 	private function apply(array $step, string $now): void {
 		list($op, $key, $want, $was) = $step;
 		if ($op === 'insert') {
-			$this->db->prepare('INSERT INTO servers ("key", name, source, host, port, sslmode, default_db, pgbouncer, status, created_by, created_at, updated_at)
-				VALUES (:key, :name, :source, :host, :port, :sslmode, :default_db, :pgbouncer, :status, NULL, :now, :now)')
+			$this->db->prepare('INSERT INTO servers ("key", name, source, host, port, sslmode, default_db, pgbouncer, limit_db, status, created_by, created_at, updated_at)
+				VALUES (:key, :name, :source, :host, :port, :sslmode, :default_db, :pgbouncer, :limit_db, :status, NULL, :now, :now)')
 				->execute(array(':key' => $key, ':now' => $now) + $this->named($want));
 		} elseif ($op === 'update') {
 			$this->db->prepare('UPDATE servers SET name = :name, host = :host, port = :port, sslmode = :sslmode,
-				default_db = :default_db, pgbouncer = :pgbouncer, source = :source, status = :status, updated_at = :now WHERE "key" = :key')
+				default_db = :default_db, pgbouncer = :pgbouncer, limit_db = :limit_db, source = :source, status = :status, updated_at = :now WHERE "key" = :key')
 				->execute(array(':key' => $key, ':now' => $now) + $this->named($want));
 			if ($was === 'ui') {
 				$this->audit->log('system', VaultAudit::SERVER_CHANGED, array(
@@ -161,6 +162,11 @@ class VaultServers {
 				'source' => 'ui',
 				'folder_id' => $row['folder_id'] === null ? null : (int)$row['folder_id'],
 			) + $uiDefaults;
+			// Limited: the same as a "/db" server in PPA_SERVERS
+			// (see Misc::getLoginTargets()).
+			if ($row['limit_db']) {
+				$out[$next]['databases'] = array($row['default_db']);
+			}
 		}
 		return $out;
 	}
@@ -219,8 +225,8 @@ class VaultServers {
 
 	/**
 	 * Adds a UI server.
-	 * @param array $f key, name, host, port, sslmode, default_db, pgbouncer, enabled
-	 * @throws VaultError a field is wrong, the key is taken or the host:port:sslmode is in use
+	 * @param array $f key, name, host, port, sslmode, default_db, pgbouncer, limit_db, enabled
+	 * @throws VaultError a field is wrong, the key is taken or checkUnique() refuses it
 	 */
 	public function add(array $f, string $actor): void {
 		$f = $this->clean($f);
@@ -233,14 +239,15 @@ class VaultServers {
 			}
 			$this->checkUnique($f, null);
 			$now = VaultStore::now();
-			$this->db->prepare('INSERT INTO servers ("key", name, source, host, port, sslmode, default_db, pgbouncer, status, created_by, created_at, updated_at)
-				VALUES (:key, :name, \'ui\', :host, :port, :sslmode, :default_db, :pgbouncer, :status, :actor, :now, :now)')
+			$this->db->prepare('INSERT INTO servers ("key", name, source, host, port, sslmode, default_db, pgbouncer, limit_db, status, created_by, created_at, updated_at)
+				VALUES (:key, :name, \'ui\', :host, :port, :sslmode, :default_db, :pgbouncer, :limit_db, :status, :actor, :now, :now)')
 				->execute(array(':key' => $f['key'], ':name' => $f['name'], ':host' => $f['host'], ':port' => $f['port'],
 					':sslmode' => $f['sslmode'], ':default_db' => $f['default_db'], ':pgbouncer' => $f['pgbouncer'],
-					':status' => $f['enabled'] ? 'active' : 'disabled', ':actor' => $actor, ':now' => $now));
+					':limit_db' => $f['limit_db'], ':status' => $f['enabled'] ? 'active' : 'disabled', ':actor' => $actor, ':now' => $now));
 			$this->audit->log($actor, VaultAudit::SERVER_ADDED, array('server_id' => $f['key'], 'detail' => array(
 				'name' => $f['name'], 'host' => $f['host'], 'port' => $f['port'], 'sslmode' => $f['sslmode'],
-				'default_db' => $f['default_db'], 'pgbouncer' => (bool)$f['pgbouncer'], 'enabled' => $f['enabled'])));
+				'default_db' => $f['default_db'], 'pgbouncer' => (bool)$f['pgbouncer'],
+				'limit_db' => (bool)$f['limit_db'], 'enabled' => $f['enabled'])));
 		});
 	}
 
@@ -263,7 +270,7 @@ class VaultServers {
 				$this->checkUnique($f, $key);
 			}
 			$changed = array();
-			foreach (array('name', 'host', 'port', 'sslmode', 'default_db', 'pgbouncer', 'status') as $col) {
+			foreach (array('name', 'host', 'port', 'sslmode', 'default_db', 'pgbouncer', 'limit_db', 'status') as $col) {
 				$new = $col === 'status' ? $status : $f[$col];
 				if ((string)$row[$col] !== (string)$new) {
 					$changed[$col] = array('from' => $row[$col], 'to' => $new);
@@ -273,9 +280,10 @@ class VaultServers {
 				return;
 			}
 			$this->db->prepare('UPDATE servers SET name = :name, host = :host, port = :port, sslmode = :sslmode,
-				default_db = :default_db, pgbouncer = :pgbouncer, status = :status, updated_at = :now WHERE "key" = :key')
+				default_db = :default_db, pgbouncer = :pgbouncer, limit_db = :limit_db, status = :status, updated_at = :now WHERE "key" = :key')
 				->execute(array(':key' => $key, ':name' => $f['name'], ':host' => $f['host'], ':port' => $f['port'],
-					':sslmode' => $f['sslmode'], ':default_db' => $f['default_db'], ':pgbouncer' => $f['pgbouncer'], ':status' => $status,
+					':sslmode' => $f['sslmode'], ':default_db' => $f['default_db'], ':pgbouncer' => $f['pgbouncer'],
+					':limit_db' => $f['limit_db'], ':status' => $status,
 					':now' => VaultStore::now()));
 			$this->audit->log($actor, VaultAudit::SERVER_CHANGED, array('server_id' => $key, 'detail' => array('changed' => $changed)));
 		});
@@ -384,6 +392,7 @@ class VaultServers {
 			'sslmode' => isset($f['sslmode']) ? (string)$f['sslmode'] : '',
 			'default_db' => isset($f['default_db']) ? trim((string)$f['default_db']) : '',
 			'pgbouncer' => empty($f['pgbouncer']) ? 0 : 1,
+			'limit_db' => empty($f['limit_db']) ? 0 : 1,
 			'enabled' => !empty($f['enabled']),
 		);
 		if (!preg_match('/^[^\p{Cc}]{1,100}$/Dsu', $out['name'])) {
@@ -406,19 +415,28 @@ class VaultServers {
 	}
 
 	/**
-	 * No other active server may share host:port:sslmode: the session
-	 * server id would be the same.
+	 * No two active servers may give a login the same session server id
+	 * (Misc::getServerId()): host:port:sslmode, plus the database when
+	 * logins are limited to one. An env server's list of databases isn't in
+	 * the table, so a limited server can't share an address with one that
+	 * has a list, whatever is on it.
 	 * @param ?string $except the key of the row being changed
 	 */
 	private function checkUnique(array $f, ?string $except): void {
-		$stmt = $this->db->prepare('SELECT "key", name FROM servers WHERE status = \'active\' AND "key" <> :except
-			AND lower(host) = lower(:host) AND port = :port AND sslmode = :sslmode ORDER BY "key" LIMIT 1');
-		$stmt->execute(array(':except' => (string)$except, ':host' => $f['host'], ':port' => (int)$f['port'], ':sslmode' => $f['sslmode']));
+		$stmt = $this->db->prepare('SELECT "key", name, source FROM servers WHERE status = \'active\' AND "key" <> :except
+			AND lower(host) = lower(:host) AND port = :port AND sslmode = :sslmode
+			AND limit_db = :limit_db AND (limit_db = 0 OR source = \'env\' OR default_db = :default_db) ORDER BY "key" LIMIT 1');
+		$stmt->execute(array(':except' => (string)$except, ':host' => $f['host'], ':port' => (int)$f['port'], ':sslmode' => $f['sslmode'],
+			':limit_db' => (int)$f['limit_db'], ':default_db' => $f['default_db']));
 		$other = $stmt->fetch(PDO::FETCH_ASSOC);
 		if ($other !== false) {
 			global $lang;
 			$text = isset($lang['strvaultserverduplicate']) ? $lang['strvaultserverduplicate']
 				: '%s already uses this host, port and SSL mode.';
+			if ($f['limit_db'] && $other['source'] === 'ui') {
+				$text = isset($lang['strvaultserverduplicatedb']) ? $lang['strvaultserverduplicatedb']
+					: '%s already uses this host, port, SSL mode and database.';
+			}
 			throw new VaultError(sprintf($text, $other['name']));
 		}
 	}

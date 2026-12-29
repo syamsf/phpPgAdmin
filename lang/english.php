@@ -1311,7 +1311,10 @@
 	$lang['strvaultsslmode'] = 'SSL mode';
 	$lang['strvaulthosthint'] = 'Hostname or IP address.';
 	$lang['strvaultdefaultdb'] = 'Default database';
-	$lang['strvaultdefaultdbhint'] = 'Used to list the server\'s databases.';
+	$lang['strvaultdefaultdbhint'] = 'The database a login is checked against. For logins to the whole server, postgres is usually right.';
+	$lang['strvaultlimitdb'] = 'Limit logins to this database';
+	$lang['strvaultlimitdbhint'] = 'A login only opens this database, and no others are listed. Roles, tablespaces, creating databases and exporting the whole server aren\'t available. Turn off to let a login use the whole server.';
+	$lang['strvaultlimitdbtag'] = 'only %s';
 	$lang['strvaultenabledhint'] = 'Turn off to hide the server and its logins without deleting them.';
 	$lang['strvaultpgbouncer'] = 'Behind PgBouncer';
 	$lang['strvaultpgbouncerhint'] = 'Turn on when this address is a PgBouncer. phpPgAdmin then sends no settings when it connects (PgBouncer refuses them), so the statement timeout doesn\'t apply here.';
@@ -1332,6 +1335,7 @@
 	$lang['strvaultbadsslmode'] = 'Pick an SSL mode from the list.';
 	$lang['strvaultbadserverstatus'] = 'A server is either enabled or disabled.';
 	$lang['strvaultserverduplicate'] = '%s already uses this host, port and SSL mode.';
+	$lang['strvaultserverduplicatedb'] = '%s already uses this host, port, SSL mode and database.';
 	$lang['strvaultenvreadonly'] = 'This server comes from the env. Change it there and restart the app.';
 	$lang['strvaultservernotfound'] = 'That server no longer exists.';
 	$lang['strvaultserverhaslogins'] = 'This server has saved logins, so its host and port can\'t be changed and its SSL mode can only get stricter. To point it somewhere else, delete it with its logins, or add a new server.';

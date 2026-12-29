@@ -232,6 +232,11 @@
 				echo " <span class=\"vault-muted\" title=\"", htmlspecialchars($lang['strvaultpgbouncerhint']), "\">",
 					htmlspecialchars($lang['strvaultpgbouncertag']), "</span>";
 			}
+			// An env server's databases are in the env, not in the row.
+			if (!$isEnv && !empty($row['limit_db'])) {
+				echo " <span class=\"vault-muted\" title=\"", htmlspecialchars($lang['strvaultlimitdbhint']), "\">",
+					htmlspecialchars(sprintf($lang['strvaultlimitdbtag'], $row['default_db'])), "</span>";
+			}
 			echo "</td>\n";
 			echo "<td>", htmlspecialchars($row['sslmode']), "</td>\n";
 			echo "<td>", htmlspecialchars(vaultLoginsText($row)), "</td>\n";
@@ -418,6 +423,8 @@
 		echo "<div class=\"vault-field\"><label for=\"vault-sdb\">", htmlspecialchars($lang['strvaultdefaultdb']), "</label>",
 			"<input type=\"text\" id=\"vault-sdb\" name=\"default_db\" maxlength=\"63\" required=\"required\" value=\"", htmlspecialchars($f['default_db']), "\" />",
 			"<span class=\"vault-hint\">", htmlspecialchars($lang['strvaultdefaultdbhint']), "</span></div>\n";
+		echo "<div class=\"vault-field\"><label><input type=\"checkbox\" name=\"limit_db\" value=\"1\"", $f['limit_db'] ? ' checked="checked"' : '', " /> ",
+			htmlspecialchars($lang['strvaultlimitdb']), "</label><span class=\"vault-hint\">", htmlspecialchars($lang['strvaultlimitdbhint']), "</span></div>\n";
 		echo "<div class=\"vault-field\"><label><input type=\"checkbox\" name=\"pgbouncer\" value=\"1\"", $f['pgbouncer'] ? ' checked="checked"' : '', " /> ",
 			htmlspecialchars($lang['strvaultpgbouncer']), "</label><span class=\"vault-hint\">", htmlspecialchars($lang['strvaultpgbouncerhint']), "</span></div>\n";
 		echo "<div class=\"vault-field\"><label><input type=\"checkbox\" name=\"enabled\" value=\"1\"", $f['enabled'] ? ' checked="checked"' : '', " /> ",
@@ -447,7 +454,7 @@
 	function vaultFormFrom($row) {
 		return array('key' => $row['key'], 'name' => $row['name'], 'host' => $row['host'], 'port' => (string) $row['port'],
 			'sslmode' => $row['sslmode'] === '' ? 'prefer' : $row['sslmode'], 'default_db' => $row['default_db'],
-			'pgbouncer' => !empty($row['pgbouncer']), 'enabled' => $row['status'] === 'active',
+			'limit_db' => !empty($row['limit_db']), 'pgbouncer' => !empty($row['pgbouncer']), 'enabled' => $row['status'] === 'active',
 			'folder_id' => $row['folder_id'] === null ? '' : (string) $row['folder_id']);
 	}
 
@@ -460,6 +467,7 @@
 			'port' => trim(vaultPost('port')),
 			'sslmode' => vaultPost('sslmode'),
 			'default_db' => trim(vaultPost('default_db')),
+			'limit_db' => vaultPost('limit_db') !== '',
 			'pgbouncer' => vaultPost('pgbouncer') !== '',
 			'enabled' => vaultPost('enabled') !== '',
 			'folder_id' => vaultPost('folder_id'),
@@ -467,8 +475,9 @@
 	}
 
 	function doAddForm() {
+		// No default database filled in: limited to "postgres" is never what's meant.
 		vaultServerForm('', array('key' => '', 'name' => '', 'host' => '', 'port' => '5432', 'sslmode' => 'require',
-			'default_db' => 'postgres', 'pgbouncer' => false, 'enabled' => true, 'folder_id' => ''));
+			'default_db' => '', 'limit_db' => true, 'pgbouncer' => false, 'enabled' => true, 'folder_id' => ''));
 	}
 
 	function doEditForm() {

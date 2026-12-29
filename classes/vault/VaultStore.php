@@ -8,7 +8,7 @@ require_once(__DIR__ . '/VaultError.php');
  */
 class VaultStore {
 
-	const SCHEMA_VERSION = 4;
+	const SCHEMA_VERSION = 5;
 
 	/**
 	 * How a file made by an older release gets to SCHEMA_VERSION: the SQL
@@ -28,6 +28,8 @@ class VaultStore {
 			ALTER TABLE servers ADD COLUMN folder_id INTEGER REFERENCES server_folders(id) ON DELETE SET NULL',
 		// The email the sign-in proxy sends, shown when sharing a login.
 		4 => 'ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT \'\'',
+		// Servers whose logins only open one database. Off for the ones there are.
+		5 => 'ALTER TABLE servers ADD COLUMN limit_db INTEGER NOT NULL DEFAULT 0 CHECK (limit_db IN (0, 1))',
 	);
 
 	/**

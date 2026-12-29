@@ -85,13 +85,27 @@ function test_v3_file_gets_user_emails() {
 	$path = unit_tmp() . '/v.sqlite';
 	$pdo = VaultStore::open($path);
 	$pdo->exec("INSERT INTO users (username, created_at) VALUES ('old', 't')");
-	// Back to a v3 file: the users table without the email column.
+	// Back to a v3 file: without what later versions added.
 	$pdo->exec('ALTER TABLE users DROP COLUMN email');
+	$pdo->exec('ALTER TABLE servers DROP COLUMN limit_db');
 	$pdo->exec('PRAGMA user_version = 3');
 	$pdo = null;
 	$pdo = VaultStore::open($path);
-	assert_same(4, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(VaultStore::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
 	assert_same(array('old', ''), $pdo->query("SELECT username, email FROM users")->fetch(PDO::FETCH_NUM));
+}
+
+function test_v4_file_keeps_its_servers_unlimited() {
+	$path = unit_tmp() . '/v.sqlite';
+	$pdo = VaultStore::open($path);
+	$pdo->exec('ALTER TABLE servers DROP COLUMN limit_db');
+	$pdo->exec("INSERT INTO servers (\"key\", name, source, host, default_db, created_at, updated_at)
+		VALUES ('live', 'Live', 'ui', 'h', 'app', 't', 't')");
+	$pdo->exec('PRAGMA user_version = 4');
+	$pdo = null;
+	$pdo = VaultStore::open($path);
+	assert_same(VaultStore::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn());
+	assert_same(0, (int)$pdo->query("SELECT limit_db FROM servers WHERE \"key\" = 'live'")->fetchColumn());
 }
 
 function test_delete_server_cascades() {

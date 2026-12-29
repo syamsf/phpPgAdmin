@@ -382,13 +382,25 @@ role per person over shared roles.
 
 Besides the servers in `PPA_SERVERS`, admins can add servers on the "Manage
 servers" tab (`servers_admin.php`): key, display name, host, port, SSL mode
-(`disable`, `prefer`, `require`, `verify-full`), default database and whether
-it is behind PgBouncer (see [Servers behind PgBouncer](#servers-behind-pgbouncer)). A server
+(`disable`, `prefer`, `require`, `verify-full`), default database, whether
+logins are limited to that database, and whether it is behind PgBouncer (see
+[Servers behind PgBouncer](#servers-behind-pgbouncer)). A server
 added there shows in everyone's server tree on their next request.
 
+- **"Limit logins to this database"** makes a login open only the default
+  database, like a `/db` server in `PPA_SERVERS` (see [One login per
+  database](#one-login-per-database)): no other database is listed, and the
+  server-wide pages aren't available. It is on for a new server. Servers added
+  before this option existed keep a login for the whole server until you tick
+  it; people logged in there then log in again, and saved logins for the
+  default database keep working. To offer several databases on one host, add
+  the server once for each.
 - **Env servers are read-only.** They are listed with a lock, with their login
   counts, and are changed in the env. A UI key can't match an env server, and
-  no two active servers may share host, port and SSL mode.
+  no two active servers may share host, port and SSL mode, unless their logins
+  are limited to different databases or only one of them is limited. A limited
+  server can't share them with an env server that has its own database list:
+  add the database to that list instead.
 - **An env server's key comes from its name in `PPA_SERVERS`** (`Reporting
   Replica` becomes `reporting-replica`; a second server with the same name gets
   `-2`). Saved logins belong to that key. Renaming the server in the env hides

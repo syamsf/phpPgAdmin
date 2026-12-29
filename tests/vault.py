@@ -17,6 +17,7 @@ import subprocess
 import sys
 import traceback
 import uuid
+import xml.etree.ElementTree as ET
 
 from security import Client, check, Failure
 
@@ -1393,6 +1394,58 @@ def test_edit_server_changes_fields():
     changed = vault_php('echo $db->query("SELECT detail FROM audit_log WHERE action = \'server_changed\' AND server_id = \'edit-me\' ORDER BY id DESC LIMIT 1")->fetchColumn();')
     check("Renamed server" in changed, "no server_changed audit detail: %r" % changed)
     drop_servers("edit-me")
+
+
+@test
+def test_limited_server_opens_one_database():
+    admin = boss()
+    drop_servers("lim-db", "lim-db2", "lim-whole")
+    name = "Limited " + uuid.uuid4().hex[:6]
+    whole, limited = "db:5432:disable", "db:5432:disable:ppa_other"
+    form = srv_get(admin, action="add")
+    check(re.search(r'name="limit_db" value="1" checked', form), "the limit isn't on for a new server")
+    check(re.search(r'name="default_db"[^>]* value=""', form), "a new server is limited to a database nobody typed")
+    # Saved without the limit first: a login for the whole server.
+    add_server(admin, "lim-db", name=name)
+    check(not re.search(r'name="limit_db" value="1" checked', srv_get(admin, action="edit", key="lim-db")),
+          "the edit form shows a limit that is off")
+    user = uniq("alice")
+    alice = Client(SSO, whole, identity=(user, "dba"))
+    label = uniq("limited")
+    status, page = alice.login(ROT_USER, ROT_PASSWORD, extra={"loginSave": "on", "loginSaveLabel": label})
+    check(status == 200 and "loginUsername" not in page, "alice couldn't log in to the whole server (HTTP %s)" % status)
+    dbs = alice.get("all_db.php", action="tree", subject="server", server=whole)[1]
+    check('text="ppa_test"' in dbs and 'text="ppa_other"' in dbs, "the whole server doesn't list its databases: %s" % dbs[-300:])
+
+    page = srv_post(admin, "save", server_fields("lim-db", name=name, limit_db="1"), key="lim-db")
+    check("saved." in flat(page) and "only ppa_other" in flat(page), "limiting the server: %s" % flat(page)[-300:])
+
+    # The tree: the server, with its one database under it, logged out again.
+    root = {n.get("text"): n for n in ET.fromstring(tree_text(alice).encode())}
+    check(name in root and root[name].get("src"), "the limited server isn't in the tree with a branch")
+    branch = {n.get("text"): n for n in ET.fromstring(alice.get(root[name].get("src"))[1].encode())}
+    check(set(branch) == {"ppa_other"}, "the limited server lists %s" % sorted(branch))
+    check(not branch["ppa_other"].get("src"), "the whole-server login still opens the limited one")
+
+    # The login saved before works for the limited server.
+    alice = Client(SSO, limited, identity=(user, "dba"))
+    page = alice.get("redirect.php", subject="database", server=limited, database="ppa_other")[1]
+    check("loginUsername" in page and label in page, "her saved login isn't offered on the limited server")
+    status, page = alice.login(ROT_USER, ROT_PASSWORD)
+    check(status == 200 and "loginUsername" not in page, "alice couldn't log in to the limited server (HTTP %s)" % status)
+
+    # No other database, no server-wide page.
+    for path, params in (("schemas.php", {"subject": "database", "database": "ppa_test"}),
+                         ("all_db.php", {"subject": "server"}), ("roles.php", {"subject": "server"})):
+        page = html.unescape(alice.get(path, server=limited, **params)[1])
+        check("database=ppa_other" in page and "ppa_test" not in page, "%s wasn't sent back to ppa_other" % path)
+
+    # Another database on the same address is fine, the same one isn't.
+    add_server(admin, "lim-db2", limit_db="1", default_db="ppa_test")
+    page = srv_post(admin, "save", server_fields("lim-whole", limit_db="1"))
+    check("already uses this host, port, SSL mode and database." in flat(page) and server_row("lim-whole") is None,
+          "a second server limited to ppa_other was saved: %s" % flat(page)[-300:])
+    drop_servers("lim-db", "lim-db2", "lim-whole")
 
 
 @test

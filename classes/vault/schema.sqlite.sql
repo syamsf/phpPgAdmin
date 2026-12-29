@@ -13,7 +13,9 @@ CREATE TABLE servers (
   -- 1: connects through PgBouncer, which rejects startup options it can't track.
   pgbouncer INTEGER NOT NULL DEFAULT 0 CHECK (pgbouncer IN (0, 1)),
   -- The folder it shows in (left tree, Servers page); NULL: top level.
-  folder_id INTEGER REFERENCES server_folders(id) ON DELETE SET NULL
+  folder_id INTEGER REFERENCES server_folders(id) ON DELETE SET NULL,
+  -- 1: a login only opens default_db (an env server: one of its own database list).
+  limit_db INTEGER NOT NULL DEFAULT 0 CHECK (limit_db IN (0, 1))
 );
 CREATE TABLE server_folders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
