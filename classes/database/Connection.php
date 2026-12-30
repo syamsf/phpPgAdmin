@@ -58,11 +58,15 @@ class Connection {
 	}
 
 	/**
-	 * sslmode values we pass on; '' and 'unspecified' mean "send none".
+	 * sslmode values we pass on; 'unspecified' means "send none".
+	 */
+	const SSLMODES = array('unspecified', 'disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full');
+
+	/**
+	 * Whether it is one of SSLMODES, or empty: that means "send none" too.
 	 */
 	static function validSslmode($sslmode) {
-		return $sslmode === null || in_array($sslmode, array('', 'unspecified', 'disable', 'allow', 'prefer',
-			'require', 'verify-ca', 'verify-full'), true);
+		return $sslmode === null || $sslmode === '' || in_array($sslmode, self::SSLMODES, true);
 	}
 
 	/**

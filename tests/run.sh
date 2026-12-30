@@ -56,6 +56,7 @@ python3 security.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || stat
 python3 schemaowner.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
 python3 sqlguard.py "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
 python3 pgdumpschema.py "http://127.0.0.1:$PPA_SCHEMA_PORT" "http://127.0.0.1:$PPA_PORT" "db:5432:allow" ppa ppa || status=1
+python3 foreign.py "http://127.0.0.1:$PPA_PORT" "http://127.0.0.1:$PPA_SCHEMA_PORT" "db:5432:allow" || status=1
 python3 vault.py "http://127.0.0.1:$PPA_PORT" "http://127.0.0.1:$PPA_LOCAL_PORT" "http://127.0.0.1:$PPA_STRICT_PORT" || status=1
 
 # Headless Chrome checks of the JavaScript side (needs Node and Chrome; run
@@ -67,7 +68,7 @@ if [ "${BROWSER:-0}" = 1 ]; then
 		$db = VaultStore::open($config["db_path"]); $f = new VaultFolders($db, new VaultAudit($db));
 		$id = array_search("Browser folder", $f->names(), true); if ($id === false) $id = $f->add("Browser folder", "test");
 		$f->assign("tls", $id, "test");' || status=1
-	for t in shell.mjs editor.js grid.js dialog.mjs vault.mjs; do
+	for t in shell.mjs editor.js grid.js dialog.mjs vault.mjs foreign.mjs; do
 		echo "== browser/$t"
 		node "browser/$t" "http://127.0.0.1:$PPA_PORT/" || status=1
 	done

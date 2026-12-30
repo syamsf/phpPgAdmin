@@ -178,3 +178,68 @@ function test_sequence_reset_without_sequences() {
 	$d->atts = array(array('attname' => 'name', 'attisserial' => 'f'));
 	assert_same('', $d->getSequenceResetSQL('users'));
 }
+
+class TableDefForeignDriver extends TableDefDriver {
+	function __construct() {
+		parent::__construct(null);
+		$this->atts = array(array(
+			'attname' => 'id', 'type' => 'bigint', 'atttypmod' => -1, 'attnotnull' => 't', 'attisserial' => 'f',
+			'adsrc' => '1', 'comment' => null, 'attstattarget' => null, 'attstorage' => 'p', 'typstorage' => 'p',
+		), array(
+			'attname' => 'no', 'type' => 'integer', 'atttypmod' => -1, 'attnotnull' => 't', 'attisserial' => 't',
+			'adsrc' => "nextval('users_no_seq'::regclass)", 'comment' => null, 'attstattarget' => '500',
+			'attstorage' => 'p', 'typstorage' => 'p',
+		), array(
+			'attname' => 'bio', 'type' => 'text', 'atttypmod' => -1, 'attnotnull' => 'f', 'attisserial' => 'f',
+			'adsrc' => null, 'comment' => null, 'attstattarget' => -1, 'attstorage' => 'e', 'typstorage' => 'x',
+		));
+	}
+
+	function getTable($table) {
+		return new TableDefRows([[
+			'relname' => 'users', 'nspname' => 'member', 'relowner' => 'owner_r', 'relcomment' => 'From the CRM',
+			'relkind' => 'f',
+		]]);
+	}
+
+	function getForeignTableSource($table): ?array {
+		return array(
+			'server' => 'crm', 'wrapper' => 'postgres_fdw', 'server_options' => array(),
+			'table_options' => array('schema_name' => 'public', 'password' => 'p'),
+		);
+	}
+
+	function getForeignColumnOptions($table): array {
+		return array('id' => array('column_name' => "it's"), 'no' => array('column_name' => 'nr'));
+	}
+
+	function getConstraints($table) {
+		return new TableDefRows(array());
+	}
+}
+
+function test_table_def_foreign() {
+	$sql = (new TableDefForeignDriver())->getTableDefPrefix('users');
+	assert_true(is_string($sql), 'got ' . var_export($sql, true));
+	$at = 0;
+	foreach (array(
+		'-- The foreign server "crm" must exist before this is loaded.',
+		'DROP FOREIGN TABLE "member"."users";',
+		'CREATE FOREIGN TABLE "member"."users" (',
+		// Column options go right after the type, before NOT NULL and DEFAULT
+		'bigint OPTIONS ("column_name" \'it\'\'s\') NOT NULL DEFAULT 1',
+		"\"no\" SERIAL OPTIONS (\"column_name\" 'nr'),\n",
+		// The export is what loads the table again: nothing is masked
+		') SERVER "crm" OPTIONS ("schema_name" \'public\', "password" \'p\');',
+		'ALTER FOREIGN TABLE ONLY "member"."users" ALTER COLUMN "no" SET STATISTICS 500;',
+		'ALTER FOREIGN TABLE ONLY "member"."users" ALTER COLUMN "bio" SET STORAGE EXTERNAL;',
+		'COMMENT ON FOREIGN TABLE',
+	) as $part) {
+		$found = strpos($sql, $part, $at);
+		assert_true($found !== false, "missing or out of order: {$part}\n{$sql}");
+		$at = $found + strlen($part);
+	}
+	assert_true(strpos($sql, 'WITHOUT OIDS') === false, $sql);
+	assert_true(strpos($sql, 'CREATE TABLE') === false, $sql);
+	assert_same(0, substr_count($sql, 'ALTER TABLE'), $sql);
+}

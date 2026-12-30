@@ -138,3 +138,75 @@ GRANT ppa_owned_owner TO app;
 GRANT CONNECT ON DATABASE postgres TO app;
 CREATE DATABASE ppa_owned OWNER ppa_owned_owner;
 ALTER ROLE app IN DATABASE ppa_owned SET role = 'ppa_owned_owner';
+
+-- Foreign tables, for tests/foreign.py: ppa_remote is the remote database,
+-- ppa_fdw reads from it over postgres_fdw, ppa_fdwnew has nothing set up.
+-- Creating foreign objects doesn't connect, so this works during init.
+CREATE ROLE fdw_reader LOGIN PASSWORD 'Fdw-reader-1';
+CREATE ROLE fdw_odd LOGIN PASSWORD 'it''s a \ pass';
+CREATE ROLE fdw_dev LOGIN PASSWORD 'fdw-dev';
+
+CREATE DATABASE ppa_remote;
+CREATE DATABASE ppa_fdw;
+CREATE DATABASE ppa_fdwnew;
+REVOKE CONNECT ON DATABASE ppa_remote FROM PUBLIC;
+REVOKE CONNECT ON DATABASE ppa_fdw FROM PUBLIC;
+REVOKE CONNECT ON DATABASE ppa_fdwnew FROM PUBLIC;
+GRANT CONNECT ON DATABASE ppa_remote TO fdw_reader, fdw_odd;
+GRANT CONNECT ON DATABASE postgres, ppa_fdw, ppa_fdwnew TO fdw_dev;
+
+\connect ppa_remote
+
+CREATE TABLE public.customers (id int PRIMARY KEY, name text NOT NULL);
+INSERT INTO public.customers VALUES (1, 'Remote Ana'), (2, 'Remote Budi');
+CREATE TYPE public.mood AS ENUM ('happy', 'sad');
+CREATE TABLE public.moods (id int, m public.mood);
+CREATE VIEW public.customer_names AS SELECT name FROM public.customers;
+CREATE TABLE public.secret (x int);
+CREATE MATERIALIZED VIEW public.mv_open AS SELECT id, name FROM public.customers;
+CREATE MATERIALIZED VIEW public.mv_secret AS SELECT x FROM public.secret;
+
+CREATE SCHEMA "Odd ""S""";
+CREATE TABLE "Odd ""S"""."Order ""x""" (id int, "Full Name" text);
+INSERT INTO "Odd ""S"""."Order ""x""" VALUES (1, 'Odd One');
+
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int >= 100000 THEN
+        EXECUTE 'CREATE TABLE public.parts (id int) PARTITION BY RANGE (id)';
+        EXECUTE 'CREATE TABLE public.parts_1 PARTITION OF public.parts FOR VALUES FROM (0) TO (100)';
+    END IF;
+END $$;
+
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO fdw_reader, fdw_odd;
+REVOKE SELECT ON public.secret, public.mv_secret FROM fdw_reader, fdw_odd;
+GRANT USAGE ON SCHEMA "Odd ""S""" TO fdw_reader, fdw_odd;
+GRANT SELECT ON ALL TABLES IN SCHEMA "Odd ""S""" TO fdw_reader, fdw_odd;
+-- So that Empty on the foreign table can be shown to reach the remote one.
+GRANT ALL ON public.customers TO fdw_reader;
+
+\connect ppa_fdw
+
+CREATE EXTENSION postgres_fdw;
+CREATE SERVER crm_server FOREIGN DATA WRAPPER postgres_fdw
+    OPTIONS (host 'db', port '5432', dbname 'ppa_remote');
+CREATE USER MAPPING FOR ppa SERVER crm_server
+    OPTIONS (user 'fdw_reader', password 'Fdw-reader-1');
+CREATE FOREIGN TABLE public.remote_customers (id int, full_name text OPTIONS (column_name 'name'))
+    SERVER crm_server OPTIONS (schema_name 'public', table_name 'customers');
+COMMENT ON FOREIGN TABLE public.remote_customers IS 'Customers in the CRM';
+
+CREATE EXTENSION file_fdw;
+CREATE SERVER files FOREIGN DATA WRAPPER file_fdw;
+CREATE FOREIGN TABLE public.host_file (line text) SERVER files OPTIONS (filename '/etc/hostname');
+
+CREATE TABLE public.local_plain (id int);
+
+GRANT USAGE ON FOREIGN SERVER crm_server TO fdw_dev;
+GRANT USAGE, CREATE ON SCHEMA public TO fdw_dev;
+CREATE SCHEMA locked;
+GRANT USAGE ON SCHEMA locked TO fdw_dev;
+
+\connect ppa_fdwnew
+
+GRANT USAGE, CREATE ON SCHEMA public TO fdw_dev;

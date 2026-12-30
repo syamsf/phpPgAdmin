@@ -28,6 +28,10 @@ kept it alive with PHP 8 fixes, and this repo builds on that. What's added here:
     <td width="50%"><img src="docs/screenshot/edit-panel.png" alt="Editing a row in a panel next to the grid"><br><sub>Editing a row in a side panel</sub></td>
     <td width="50%"><img src="docs/screenshot/dark.png" alt="The dark theme"><br><sub>Dark theme</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot/foreign-browse.png" alt="Browsing a foreign table, with its connection and remote table named above the rows"><br><sub>Browsing a foreign table: where its rows come from</sub></td>
+    <td width="50%"><img src="docs/screenshot/foreign-import.png" alt="The import page: remote tables ticked in a list, and the SQL that will run"><br><sub>Importing foreign tables: pick them, review the SQL</sub></td>
+  </tr>
 </table>
 
 <p>
@@ -86,6 +90,53 @@ kept it alive with PHP 8 fixes, and this repo builds on that. What's added here:
 - A failed login says why (wrong password, server unreachable, pg_hba.conf,
   SSL) and shows the server's own message, and keeps the username. Logging
   in from a link opens the page the link was for.
+
+### Foreign tables
+
+A foreign table shows rows that live in another database. The tree gives them
+their own icon, the Tables list says "Foreign table (server)", and under the
+tabs of the table itself a line says where the data comes from: connection,
+database, address and remote table. This is read from the local database only;
+the remote server is not contacted for it. Dropping a foreign table leaves the
+remote table alone, emptying it deletes the remote rows, and both
+confirmations say so.
+
+"Import foreign tables" on a schema's Tables page creates them for tables of
+another PostgreSQL database, with `postgres_fdw`. It needs PostgreSQL 9.5 or
+later.
+
+1. Choose a connection that exists already, or enter a new one. "Fill in from
+   a server" copies the address of a server you have in phpPgAdmin. It never
+   uses a saved or shared login: type the user and password yourself.
+2. "Show tables" lists what that user can see. Tick the tables you want; names
+   that are taken in the schema can't be ticked.
+3. "Review" shows the SQL, with the password masked, and "Create" runs it. It
+   creates everything or, when something fails, nothing.
+
+Good to know:
+
+- Your database server makes the connection, not phpPgAdmin or your browser.
+  The host must be reachable from there, and `localhost` means the database
+  server itself.
+- The address should be PostgreSQL itself, not a PgBouncer with transaction
+  pooling: `postgres_fdw` sets `search_path` when it connects, and PgBouncer
+  then hands that server connection to other clients with the setting still on
+  it. "Fill in from a server" leaves out the servers marked as behind PgBouncer.
+- The login is stored for the role that imports the tables. Only that role can
+  read them; other roles need their own login (`CREATE USER MAPPING`).
+- With a shared login that role belongs to everyone it is shared with: they can
+  all use the connection and read its password. The page says so.
+- The first import into a database adds the `postgres_fdw` extension, which
+  usually takes a superuser. If it can't be added, the page shows what
+  PostgreSQL said and, in case your role lacks the rights, the commands for an
+  administrator:
+  `CREATE EXTENSION postgres_fdw; GRANT USAGE ON FOREIGN DATA WRAPPER postgres_fdw TO your role`.
+- PostgreSQL stores the password you type. The role can read it back, exports
+  of the whole database or server contain it in plain text, and it can end up
+  in the PostgreSQL log, depending on what that logs. Use a remote user that
+  can only read what you need.
+- Changes to the remote tables, such as a new column, are not picked up. Drop
+  the foreign table and import it again.
 
 ## Running it
 
@@ -552,6 +603,10 @@ logged a warning, notice, deprecation or fatal error while the tests ran.
   port 8081) and `app_strict` (sso with a proxy list that matches nobody,
   port 8082). On a stack you keep running (`KEEP=1`) it can be run again:
   `python3 tests/vault.py http://127.0.0.1:8080 http://127.0.0.1:8081 http://127.0.0.1:8082 [name-filter]`.
+- `tests/foreign.py` tests foreign tables and their import, between databases
+  of the test server. It also uses `app_schema` (`PPA_PG_DUMP=schema`, port
+  8083) and reads the app container's log:
+  `python3 tests/foreign.py http://127.0.0.1:8080 http://127.0.0.1:8083 db:5432:allow [name-filter]`.
 
 ```sh
 tests/run.sh                              # PHP 8.5, PostgreSQL 18
@@ -563,9 +618,9 @@ BROWSER=1 tests/run.sh                    # also run the headless Chrome checks
 
 You need Docker with the Compose plugin and Python 3. `BROWSER=1` also runs
 the scripts in `tests/browser` against the app in headless Chrome (the app
-shell, the SQL editor and the data grid); it needs Node and Chrome
-(`npm ci --prefix tests/browser` once; set `CHROME` if Chrome isn't at
-`/usr/bin/google-chrome`).
+shell, the SQL editor, the data grid and the foreign table import among them);
+it needs Node and Chrome (`npm ci --prefix tests/browser` once; set `CHROME` if
+Chrome isn't at `/usr/bin/google-chrome`).
 
 The pictures in `docs/screenshot` come from `tests/browser/screenshots.mjs`:
 start the test site with `KEEP=1 tests/run.sh` and run

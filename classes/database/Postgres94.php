@@ -26,5 +26,8 @@ class Postgres94 extends Postgres95 {
 		return $this->help_page;
 	}
 
+	// Capabilities
+
+	function hasImportForeignSchema(): bool { return false; }
 }
 ?>

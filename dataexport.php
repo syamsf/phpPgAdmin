@@ -32,11 +32,13 @@
 		$format = '';
 		$clean = false;
 		$oids = false;
+		// A foreign table's rows are on another server: pg_dump leaves them out
+		$foreign = isset($_REQUEST['table']) && $data->isForeignTable($_REQUEST['table']);
 		switch ($_REQUEST['what']) {
 			case 'dataonly':
 				// Check to see if they have pg_dump set up and if they do, use that
 				// instead of custom dump code
-				if ($misc->dumpAllows('dataonly')
+				if ($misc->dumpAllows('dataonly') && !$foreign
 						&& ($_REQUEST['d_format'] == 'copy' || $_REQUEST['d_format'] == 'sql')) {
 					include('./dbexport.php');
 					exit;
@@ -115,8 +117,14 @@
 		if ($_REQUEST['what'] != 'dataonly')
 			echo $data->getTableDefPrefix($_REQUEST['table'] ?? null, $clean);
 
+		// Loading a foreign table's rows with its structure would insert them
+		// into the remote table: only a data export has them
+		if ($foreign && $_REQUEST['what'] == 'structureanddata') {
+			ob_end_flush();
+			echo "-- Rows of a foreign table are not exported with its structure: loading them would insert into the remote table.\n";
+		}
 		// If the dump is not structureonly then dump the actual data
-		if ($_REQUEST['what'] != 'structureonly') {
+		elseif ($_REQUEST['what'] != 'structureonly') {
 			// Get database encoding
 			$dbEncoding = $data->getDatabaseEncoding();
 

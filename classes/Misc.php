@@ -1116,7 +1116,9 @@
 		function printTabs($tabs, $activetab) {
 			global $misc, $conf, $data, $lang;
 
+			$section = null;
 			if (is_string($tabs)) {
+				$section = $tabs;
 				$_SESSION['webdbLastTab'][$tabs] = $activetab;
 				$tabs = $this->getNavTabs($tabs);
 			}
@@ -1160,7 +1162,24 @@
 			}
 
 			echo "</ul></nav>\n";
+			if ($section === 'table' && is_string($_REQUEST['table'] ?? null))
+				$this->printForeignSource($_REQUEST['table']);
 			$this->flushErrors();
+		}
+
+		/**
+		 * For a foreign table, a line saying where its data comes from
+		 * @param $table A table in the current schema
+		 */
+		function printForeignSource($table) {
+			global $data, $lang;
+
+			$source = $data->getForeignTableSource($table);
+			if ($source === null) return;
+
+			include_once('./classes/ForeignSource.php');
+			$text = ForeignSource::text($source, (string) $data->_schema, $table);
+			echo '<p class="foreign-source">', htmlspecialchars(sprintf($lang['strforeignfrom'], $text)), "</p>\n";
 		}
 
 		/**

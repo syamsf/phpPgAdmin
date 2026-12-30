@@ -29,5 +29,6 @@ class Postgres90 extends Postgres91 {
 
 	// Capabilities
 
+	function hasForeignTables(): bool { return false; }
 }
 ?>

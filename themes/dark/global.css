@@ -112,7 +112,7 @@ input{
 	color: #a5c0de;
 	border-color: darkgray lightgray;
 }
-input[type=checkbox], input[type=password], input[type=text], input[type=radio] {
+input[type=checkbox], input[type=password], input[type=text], input[type=number], input[type=radio] {
 	background: #191919;
 	border: 1px solid #808080;
 }

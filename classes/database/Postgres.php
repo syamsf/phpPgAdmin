@@ -1252,6 +1252,202 @@ class Postgres extends ADODB_base {
 	}
 
 	/**
+	 * Where a foreign table of the current schema gets its data.
+	 * @param $table The table's name
+	 * @return An array with 'server', 'wrapper', 'server_options' and
+	 *         'table_options' (both name => value), or null if it isn't a
+	 *         foreign table
+	 */
+	function getForeignTableSource($table): ?array {
+		if (!$this->hasForeignTables()) return null;
+
+		$c_schema = $this->_schema;
+		$this->clean($c_schema);
+		$this->clean($table);
+
+		$rs = $this->selectSet("SELECT ft.ftrelid, ft.ftserver, s.srvname, w.fdwname
+			FROM pg_catalog.pg_foreign_table ft
+			JOIN pg_catalog.pg_class c ON c.oid = ft.ftrelid
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_catalog.pg_foreign_server s ON s.oid = ft.ftserver
+			JOIN pg_catalog.pg_foreign_data_wrapper w ON w.oid = s.srvfdw
+			WHERE n.nspname = '{$c_schema}' AND c.relname = '{$table}'");
+		if (!is_object($rs) || $rs->EOF) return null;
+
+		$source = array(
+			'server' => $rs->fields['srvname'],
+			'wrapper' => $rs->fields['fdwname'],
+			'server_options' => array(),
+			'table_options' => array(),
+		);
+		$relid = (int) $rs->fields['ftrelid'];
+		$serverid = (int) $rs->fields['ftserver'];
+
+		$options = $this->selectSet("SELECT 'server_options' AS kind, option_name, option_value
+			FROM pg_catalog.pg_options_to_table(
+				(SELECT srvoptions FROM pg_catalog.pg_foreign_server WHERE oid = {$serverid}))
+			UNION ALL
+			SELECT 'table_options', option_name, option_value
+			FROM pg_catalog.pg_options_to_table(
+				(SELECT ftoptions FROM pg_catalog.pg_foreign_table WHERE ftrelid = {$relid}))");
+		while (is_object($options) && !$options->EOF) {
+			$row = $options->fields;
+			$source[$row['kind']][$row['option_name']] = $row['option_value'];
+			$options->moveNext();
+		}
+		return $source;
+	}
+
+	/**
+	 * Whether a table of the current schema is a foreign table
+	 */
+	function isForeignTable($table): bool {
+		return $this->getForeignTableSource($table) !== null;
+	}
+
+	/**
+	 * The foreign tables that a DELETE on a table reaches too: its foreign
+	 * partitions and inheritance children, at any depth and in any schema.
+	 * @param $table A table in the current schema
+	 * @return A list, sorted by name, of arrays with 'schema', 'table',
+	 *         'server' and 'table_options' (only schema_name and table_name)
+	 */
+	function getForeignDescendants($table): array {
+		if (!$this->hasForeignTables()) return array();
+
+		$c_schema = $this->_schema;
+		$this->clean($c_schema);
+		$this->clean($table);
+
+		$rs = $this->selectSet("WITH RECURSIVE below(relid) AS (
+				SELECT i.inhrelid FROM pg_catalog.pg_inherits i
+				JOIN pg_catalog.pg_class c ON c.oid = i.inhparent
+				JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+				WHERE n.nspname = '{$c_schema}' AND c.relname = '{$table}'
+				UNION
+				SELECT i.inhrelid FROM pg_catalog.pg_inherits i JOIN below ON i.inhparent = below.relid
+			)
+			SELECT n.nspname, c.relname, s.srvname,
+				(SELECT option_value FROM pg_catalog.pg_options_to_table(ft.ftoptions)
+					WHERE option_name = 'schema_name') AS remote_schema,
+				(SELECT option_value FROM pg_catalog.pg_options_to_table(ft.ftoptions)
+					WHERE option_name = 'table_name') AS remote_table
+			FROM below
+			JOIN pg_catalog.pg_class c ON c.oid = below.relid AND c.relkind = 'f'
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_catalog.pg_foreign_table ft ON ft.ftrelid = c.oid
+			JOIN pg_catalog.pg_foreign_server s ON s.oid = ft.ftserver
+			ORDER BY n.nspname, c.relname");
+		$tables = array();
+		while (is_object($rs) && !$rs->EOF) {
+			$row = $rs->fields;
+			$options = array('schema_name' => $row['remote_schema'], 'table_name' => $row['remote_table']);
+			$tables[] = array(
+				'schema' => $row['nspname'],
+				'table' => $row['relname'],
+				'server' => $row['srvname'],
+				'table_options' => array_filter($options, 'is_string'),
+			);
+			$rs->moveNext();
+		}
+		return $tables;
+	}
+
+	/**
+	 * The server of each foreign table of the current schema
+	 * @return An array of table name => server name
+	 */
+	function getForeignTableServers(): array {
+		if (!$this->hasForeignTables()) return array();
+
+		$c_schema = $this->_schema;
+		$this->clean($c_schema);
+
+		$rs = $this->selectSet("SELECT c.relname, s.srvname
+			FROM pg_catalog.pg_foreign_table ft
+			JOIN pg_catalog.pg_class c ON c.oid = ft.ftrelid
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_catalog.pg_foreign_server s ON s.oid = ft.ftserver
+			WHERE n.nspname = '{$c_schema}'");
+		$servers = array();
+		while (is_object($rs) && !$rs->EOF) {
+			$servers[$rs->fields['relname']] = $rs->fields['srvname'];
+			$rs->moveNext();
+		}
+		return $servers;
+	}
+
+	/**
+	 * The wrapper options of a foreign table's columns
+	 * @param $table A table in the current schema
+	 * @return An array of column name => (option => value), only columns
+	 *         that have any
+	 */
+	function getForeignColumnOptions($table): array {
+		// pg_attribute.attfdwoptions is new in 9.2
+		if ($this->major_version < 9.2) return array();
+
+		$c_schema = $this->_schema;
+		$this->clean($c_schema);
+		$this->clean($table);
+
+		$rs = $this->selectSet("SELECT a.attname, (pg_catalog.pg_options_to_table(a.attfdwoptions)).*
+			FROM pg_catalog.pg_attribute a
+			JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = '{$c_schema}' AND c.relname = '{$table}'
+				AND a.attnum > 0 AND NOT a.attisdropped
+			ORDER BY a.attnum");
+		$columns = array();
+		while (is_object($rs) && !$rs->EOF) {
+			$columns[$rs->fields['attname']][$rs->fields['option_name']] = $rs->fields['option_value'];
+			$rs->moveNext();
+		}
+		return $columns;
+	}
+
+	/**
+	 * The foreign servers of this database whose user mappings hold a
+	 * password (or other secret) that this role can read, and so an export
+	 * of the database would contain
+	 * @return A sorted array of server names
+	 */
+	function getStoredRemoteLogins(): array {
+		if (!$this->hasForeignTables()) return array();
+
+		include_once('./classes/ForeignSource.php');
+		// umoptions is NULL for a role that may not see them
+		$rs = $this->selectSet("SELECT srvname, (pg_catalog.pg_options_to_table(umoptions)).option_name
+			FROM pg_catalog.pg_user_mappings");
+		$servers = array();
+		while (is_object($rs) && !$rs->EOF) {
+			if (ForeignSource::isSecretOption($rs->fields['option_name']))
+				$servers[$rs->fields['srvname']] = $rs->fields['srvname'];
+			$rs->moveNext();
+		}
+		$servers = array_values($servers);
+		sort($servers, SORT_STRING);
+		return $servers;
+	}
+
+	/**
+	 * " OPTIONS (...)" for a foreign table or one of its columns, '' without
+	 * options. The values are written as they are: the export is what loads
+	 * the table again.
+	 * @param $options An array of option => value
+	 */
+	function getForeignOptionsSQL(array $options): string {
+		$list = array();
+		foreach ($options as $name => $value) {
+			$name = (string) $name;
+			$this->fieldClean($name);
+			$this->clean($value);
+			$list[] = "\"{$name}\" '{$value}'";
+		}
+		return $list ? ' OPTIONS (' . join(', ', $list) . ')' : '';
+	}
+
+	/**
 	 * SQL for the size of a partitioned table: all its partitions with
 	 * their indexes, see getTables().
 	 * @param $oid SQL for the table's oid
@@ -1437,6 +1633,21 @@ class Postgres extends ADODB_base {
 		$this->fieldClean($t->fields['relname']);
 		$this->fieldClean($t->fields['nspname']);
 
+		// A foreign table has its own CREATE, DROP, ALTER and COMMENT
+		$foreign = ($t->fields['relkind'] ?? '') === 'f';
+		$kind = $foreign ? 'FOREIGN TABLE' : 'TABLE';
+		$column_options = array();
+		if ($foreign) {
+			$source = $this->getForeignTableSource($table);
+			if ($source === null) {
+				$this->rollbackTransaction();
+				return null;
+			}
+			$server = $source['server'];
+			$this->fieldClean($server);
+			$column_options = $this->getForeignColumnOptions($table);
+		}
+
 		// Fetch attributes
 		$atts = $this->getTableAttributes($table);
 		if (!is_object($atts)) {
@@ -1459,23 +1670,30 @@ class Postgres extends ADODB_base {
 
 		// Begin CREATE TABLE definition
 		$sql .= "-- Definition\n\n";
+		if ($foreign) {
+			// A line break in the name would end the SQL comment
+			$sql .= "-- The foreign server \"" . str_replace(array("\r", "\n"), ' ', $server)
+				. "\" must exist before this is loaded.\n\n";
+		}
 		// DROP TABLE must be fully qualified in case a table with the same name exists
 		// in pg_catalog.
 		if (!$clean) $sql .= "-- ";
-		$sql .= "DROP TABLE ";
+		$sql .= "DROP {$kind} ";
 		$sql .= "\"{$t->fields['nspname']}\".\"{$t->fields['relname']}\";\n";
-		$sql .= "CREATE TABLE \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" (\n";
+		$sql .= "CREATE {$kind} \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" (\n";
 
 		// Output all table columns
 		$col_comments_sql = '';   // Accumulate comments on columns
 		$num = $atts->recordCount() + $cons->recordCount();
 		$i = 1;
 		while (!$atts->EOF) {
+			// A foreign column's options go right after its type
+			$options = $this->getForeignOptionsSQL($column_options[$atts->fields['attname']] ?? array());
 			$this->fieldClean($atts->fields['attname']);
 			$sql .= "    \"{$atts->fields['attname']}\"";
 			// Dump identity columns (PostgreSQL 10+) correctly
 			if (!empty($atts->fields['attidentity'])) {
-				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']);
+				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']) . $options;
 				$sql .= ($atts->fields['attidentity'] == 'a')
 					? " GENERATED ALWAYS AS IDENTITY"
 					: " GENERATED BY DEFAULT AS IDENTITY";
@@ -1486,7 +1704,7 @@ class Postgres extends ADODB_base {
 			}
 			// Dump generated columns (PostgreSQL 12+) correctly
 			elseif (!empty($atts->fields['attgenerated'])) {
-				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']);
+				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']) . $options;
 				$sql .= " GENERATED ALWAYS AS ({$atts->fields['adsrc']}) STORED";
 
 				// Add NOT NULL if necessary
@@ -1500,9 +1718,10 @@ class Postgres extends ADODB_base {
 					$sql .= " SERIAL";
 				else
 					$sql .= " BIGSERIAL";
+				$sql .= $options;
 			}
 			else {
-				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']);
+				$sql .= " " . $this->formatType($atts->fields['type'], $atts->fields['atttypmod']) . $options;
 
 				// Add NOT NULL if necessary
 				if ($this->phpBool($atts->fields['attnotnull']))
@@ -1586,8 +1805,11 @@ class Postgres extends ADODB_base {
 		}
 		*/
 
+		if ($foreign) {
+			$sql .= " SERVER \"{$server}\"" . $this->getForeignOptionsSQL($source['table_options']);
+		}
 		// Handle WITHOUT OIDS
-		if ($this->hasObjectID($table)) {
+		elseif ($this->hasObjectID($table)) {
 			$sql .= " WITH OIDS";
 		} else {
 			$sql .= " WITHOUT OIDS";
@@ -1606,7 +1828,7 @@ class Postgres extends ADODB_base {
 					$sql .= "\n";
 					$first = false;
 				}
-				$sql .= "ALTER TABLE ONLY \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" ALTER COLUMN \"{$atts->fields['attname']}\" SET STATISTICS {$atts->fields['attstattarget']};\n";
+				$sql .= "ALTER {$kind} ONLY \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" ALTER COLUMN \"{$atts->fields['attname']}\" SET STATISTICS {$atts->fields['attstattarget']};\n";
 			}
 			// Then storage
 			if ($atts->fields['attstorage'] != $atts->fields['typstorage']) {
@@ -1628,7 +1850,7 @@ class Postgres extends ADODB_base {
 						$this->rollbackTransaction();
 						return null;
 				}
-				$sql .= "ALTER TABLE ONLY \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" ALTER COLUMN \"{$atts->fields['attname']}\" SET STORAGE {$storage};\n";
+				$sql .= "ALTER {$kind} ONLY \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" ALTER COLUMN \"{$atts->fields['attname']}\" SET STORAGE {$storage};\n";
 			}
 
 			$atts->moveNext();
@@ -1638,7 +1860,7 @@ class Postgres extends ADODB_base {
 		if ($t->fields['relcomment'] !== null) {
 			$this->clean($t->fields['relcomment']);
 			$sql .= "\n-- Comment\n\n";
-			$sql .= "COMMENT ON TABLE \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" IS '{$t->fields['relcomment']}';\n";
+			$sql .= "COMMENT ON {$kind} \"{$t->fields['nspname']}\".\"{$t->fields['relname']}\" IS '{$t->fields['relcomment']}';\n";
 		}
 
 		// Add comments on columns, if any
@@ -2266,11 +2488,14 @@ class Postgres extends ADODB_base {
 	 * @return 0 success
 	 */
 	function dropTable($table, $cascade) {
+		// DROP TABLE refuses a foreign table; ask before the name is escaped
+		$kind = $this->isForeignTable($table) ? 'FOREIGN TABLE' : 'TABLE';
+
 		$f_schema = $this->_schema;
 		$this->fieldClean($f_schema);
 		$this->fieldClean($table);
 
-		$sql = "DROP TABLE \"{$f_schema}\".\"{$table}\"";
+		$sql = "DROP {$kind} \"{$f_schema}\".\"{$table}\"";
 		if ($cascade) $sql .= " CASCADE";
 
 			return $this->execute($sql);
@@ -8798,12 +9023,14 @@ class Postgres extends ADODB_base {
 	function hasAlterDomains() { return true; }
 	function hasDomainConstraints() { return true; }
 	function hasEnumTypes() { return true; }
+	function hasForeignTables(): bool { return true; }
 	function hasFTS() { return true; }
 	function hasFunctionAlterOwner() { return true; }
 	function hasFunctionAlterSchema() { return true; }
 	function hasFunctionCosting() { return true; }
 	function hasFunctionGUC() { return true; }
 	function hasGrantOption() { return true; }
+	function hasImportForeignSchema(): bool { return true; }
 	function hasNamedParams() { return true; }
 	function hasPrepare() { return true; }
 	function hasPreparedXacts() { return true; }

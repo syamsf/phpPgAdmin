@@ -549,6 +549,11 @@ nav.tabs .ppa-tab-more .ppa-menu[open] > summary {
 nav.tabs .ppa-tab-more .ppa-menu-list {
 	text-align: start;
 }
+/* Under a foreign table's tabs: where its data comes from */
+p.foreign-source {
+	margin: 0 0 1ex;
+	overflow-wrap: anywhere;
+}
 
 /* Messages and confirmation pages. */
 p.message.error {
@@ -2076,3 +2081,81 @@ a.vault-button:focus-visible {
 	border: 1px solid #cfcab4;
 }
 /* ---- end manage servers ---- */
+/* ---- Import foreign tables (foreign_import.php, js/foreign_import.js) ---- */
+#foreign-import {
+	max-width: 760px;
+}
+#foreign-import [hidden] {
+	display: none;
+}
+#foreign-import[aria-busy="true"] {
+	cursor: progress;
+}
+#foreign-import .vault-field,
+#foreign-import .vault-access {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 460px;
+}
+#fi-existing,
+#fi-new,
+#fi-login,
+#fi-tables,
+#fi-choose,
+#fi-review {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+#fi-tables,
+#fi-review {
+	padding-top: 12px;
+	border-top: 1px solid rgba(128, 128, 128, 0.45);
+}
+#fi-tables h3,
+#fi-review h3 {
+	margin: 0;
+}
+/* Only focused by the script, to say where the page went on */
+#fi-tables h3:focus,
+#fi-review h3:focus {
+	outline: none;
+}
+#fi-error {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+#fi-list {
+	box-sizing: border-box;
+	max-height: 24em;
+	margin: 0;
+	padding: 4px 0;
+	overflow-y: auto;
+	list-style: none;
+	border: 1px solid rgba(128, 128, 128, 0.45);
+}
+.foreign-row {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	padding: 4px 10px;
+}
+.foreign-row span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.foreign-row .vault-hint {
+	flex: none;
+}
+#fi-sql {
+	box-sizing: border-box;
+	max-height: 24em;
+	margin: 0;
+	padding: 10px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	border: 1px solid rgba(128, 128, 128, 0.45);
+	background: rgba(128, 128, 128, 0.08);
+}
+/* ---- end import foreign tables ---- */

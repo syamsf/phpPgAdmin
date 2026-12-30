@@ -91,6 +91,10 @@ def main(base, server, user, password):
         "schemas.php?subject=database&database=ppa_test&server=" + q,
         "tables.php?subject=schema&schema=shop&database=ppa_test&server=" + q,
         "tblproperties.php?subject=table&table=orders&schema=shop&database=ppa_test&server=" + q,
+        # Foreign tables (browsing one reads the remote database)
+        "tables.php?subject=schema&schema=public&database=ppa_fdw&server=" + q,
+        "tblproperties.php?subject=table&table=remote_customers&schema=public&database=ppa_fdw&server=" + q,
+        "display.php?subject=table&table=remote_customers&schema=public&database=ppa_fdw&server=" + q,
         "display.php?subject=table&table=orders&schema=shop&database=ppa_test&server=" + q,
         "display.php?subject=table&table=big&schema=public&database=ppa_test&server=" + q,
         "display.php?subject=table&table=oddities&schema=public&database=ppa_test&server=" + q,

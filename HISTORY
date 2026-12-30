@@ -54,6 +54,17 @@ Features:
   that opens under them; type part of a username or email to filter. Users
   show their email (from the sign-in proxy's Remote-Email header,
   AUTH_EMAIL_HEADER), kept from their last sign-in that sent it
+* Foreign tables show where their data comes from: an icon of their own in
+  the tree, the server in the Tables list, and a line with connection,
+  database, address and remote table on the table's pages
+* Import foreign tables: a page, linked from a schema's Tables list, that
+  connects to another PostgreSQL database over postgres_fdw, lists its
+  tables, shows the SQL and creates the foreign tables, all or nothing. Needs
+  PostgreSQL 9.5
+* Foreign tables can be dropped, and their structure export loads again. The
+  confirmations for Drop and Empty say what happens to the remote table
+* The export pages of a database and of a server warn when the export will
+  contain the passwords stored for foreign servers
 * Destructive buttons on confirmation pages are red and Cancel has the focus.
   Failure messages are styled as errors. Navigation uses proper nav/list
   markup, the login form has labels, contrast fixes in the default theme

@@ -299,6 +299,8 @@
 		$misc->printTabs('server','export');
 		$misc->printMsg($msg);
 
+		echo '<p class="message error" role="note">', htmlspecialchars($lang['strforeignexportserver']), "</p>\n";
+
 		echo "<form action=\"dbexport.php\" method=\"post\">\n";
 		echo "<table>\n";
 		echo "<tr><th class=\"data\">{$lang['strformat']}</th><th class=\"data\">{$lang['stroptions']}</th></tr>\n";

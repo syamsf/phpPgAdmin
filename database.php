@@ -330,6 +330,11 @@
 		$misc->printTabs('database','export');
 		$misc->printMsg($msg);
 
+		$logins = $data->getStoredRemoteLogins();
+		if ($logins)
+			echo '<p class="message error" role="note">',
+				htmlspecialchars(sprintf($lang['strforeignexportdb'], join(', ', $logins))), "</p>\n";
+
 		echo "<form action=\"dbexport.php\" method=\"post\">\n";
 		echo "<table>\n";
 		echo "<tr><th class=\"data\">{$lang['strformat']}</th><th class=\"data\" colspan=\"2\">{$lang['stroptions']}</th></tr>\n";

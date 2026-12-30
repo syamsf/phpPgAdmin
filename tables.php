@@ -607,6 +607,7 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfemptytable'], $misc->printVal($a['table'])), "</p>\n";
+					printForeignNote($a['table'], true);
 					printf('<input type="hidden" name="table[]" value="%s" />', htmlspecialchars($a['table']));
 				}
 			} // END multi empty
@@ -615,6 +616,7 @@
 				$misc->printTitle($lang['strempty'],'pg.table.empty');
 
 				echo "<p>", sprintf($lang['strconfemptytable'], $misc->printVal($_REQUEST['table'])), "</p>\n";
+				printForeignNote($_REQUEST['table'], true);
 
 				echo "<form action=\"tables.php\" method=\"post\">\n";
 				echo "<input type=\"hidden\" name=\"table\" value=\"", htmlspecialchars($_REQUEST['table']), "\" />\n";
@@ -650,6 +652,37 @@
 	}
 
 	/**
+	 * For a confirmation: what happens to the remote table of a foreign one.
+	 * Empty also reaches the foreign tables below a table (partitions,
+	 * inheritance children). Prints nothing when no foreign table is involved.
+	 * @param $table A table in the current schema
+	 * @param $empty True for Empty, false for Drop
+	 */
+	function printForeignNote($table, $empty) {
+		global $data, $lang;
+
+		include_once('./classes/ForeignSource.php');
+		$source = $data->getForeignTableSource($table);
+		if ($source !== null) {
+			$remote = ForeignSource::remoteName($source, (string) $data->_schema, $table);
+			$note = $empty
+				? sprintf($lang['strforeignemptywarn'], htmlspecialchars($remote), htmlspecialchars($source['server']))
+				: sprintf($lang['strforeigndropnote'], htmlspecialchars($remote));
+			echo "<p>{$note}</p>\n";
+		}
+		if (!$empty) return;
+
+		$below = $data->getForeignDescendants($table);
+		foreach (array_slice($below, 0, 10) as $f) {
+			echo "<p>", sprintf($lang['strforeignemptybelow'],
+				htmlspecialchars(ForeignSource::remoteName($f, $f['schema'], $f['table'])),
+				htmlspecialchars($f['server']),
+				htmlspecialchars("{$f['schema']}.{$f['table']}")), "</p>\n";
+		}
+		if (count($below) > 10) echo "<p>", sprintf($lang['strforeignemptymore'], count($below) - 10), "</p>\n";
+	}
+
+	/**
 	 * Show confirmation of drop and perform actual drop
 	 */
 	function doDrop($confirm) {
@@ -673,6 +706,7 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdroptable'], $misc->printVal($a['table'])), "</p>\n";
+					printForeignNote($a['table'], false);
 					printf('<input type="hidden" name="table[]" value="%s" />', htmlspecialchars($a['table']));
 				}
 			} else {
@@ -681,6 +715,7 @@
 				$misc->printTitle($lang['strdrop'], 'pg.table.drop');
 
 				echo "<p>", sprintf($lang['strconfdroptable'], $misc->printVal($_REQUEST['table'])), "</p>\n";
+				printForeignNote($_REQUEST['table'], false);
 
 				echo "<form action=\"tables.php\" method=\"post\">\n";
 				echo "<input type=\"hidden\" name=\"table\" value=\"", htmlspecialchars($_REQUEST['table']), "\" />\n";
@@ -751,10 +786,17 @@
 		);
 		$rows = array();
 		$has_kind = false;
+		$servers = null;
 		$counted = 0;
 		while (is_object($tables) && !$tables->EOF) {
 			$row = $tables->fields;
 			$row['+kind'] = $kinds[$row['relkind'] ?? ''] ?? null;
+			if (($row['relkind'] ?? '') == 'f') {
+				// Only asked for when the schema has a foreign table
+				if ($servers === null) $servers = $data->getForeignTableServers();
+				if (isset($servers[$row['relname']]))
+					$row['+kind'] = sprintf($lang['strforeigntableof'], $servers[$row['relname']]);
+			}
 			if ($row['+kind'] !== null) $has_kind = true;
 			if ($row['reltuples'] === null && ($row['relkind'] ?? '') == 'r'
 				&& isset($row['heapsize']) && $row['heapsize'] <= 10 * 1024 * 1024 && $counted < 30) {
@@ -955,6 +997,22 @@
 			)
 		);
 
+		if ($data->hasImportForeignSchema()) {
+			$navlinks['foreignimport'] = array (
+				'attr'=> array (
+					'href' => array (
+						'url' => 'foreign_import.php',
+						'urlvars' => array (
+							'server' => $_REQUEST['server'],
+							'database' => $_REQUEST['database'],
+							'schema' => $_REQUEST['schema']
+						)
+					)
+				),
+				'content' => $lang['strforeignimport']
+			);
+		}
+
 		if (($tables->recordCount() > 0) && $data->hasCreateTableLike()) {
 			$navlinks['createlike'] = array (
 				'attr'=> array (
@@ -989,7 +1047,9 @@
 
 		$attrs = array(
 			'text'   => field('relname'),
-			'icon'   => 'Table',
+			'icon'   => callback(function ($row) {
+							return ($row['relkind'] ?? '') == 'f' ? 'ForeignTable' : 'Table';
+						}),
 			'iconAction' => url('display.php',
 							$reqvars,
 							array('table' => field('relname'))
@@ -1091,7 +1151,23 @@
 			doDrop(true);
 			break;
 		default:
-			if (adminActions($action, 'table') === false) doDefault();
+			if (adminActions($action, 'table') === false) {
+				// Where foreign_import.php goes when it is done. Not a session
+				// message: those are saved after the answer has been sent, so
+				// this page could miss it.
+				$msg = '';
+				if (isset($_GET['imported']) && is_string($_GET['imported']) && preg_match('/^[0-9]{1,9}$/D', $_GET['imported'])) {
+					$count = (int) $_GET['imported'];
+					$msg = $count === 1 ? $lang['strforeignimportedone'] : sprintf($lang['strforeignimported'], $count);
+					$_reload_browser = true;
+				}
+				doDefault($msg);
+				// Said once: out of the address, so that a reload or coming
+				// back doesn't repeat it. js/app.js keeps its state in there.
+				if ($msg !== '')
+					echo "<script>(function () { var u = new URL(location.href); u.searchParams.delete('imported');",
+						" history.replaceState(history.state, '', u.href); })();</script>\n";
+			}
 			break;
 	}
 
