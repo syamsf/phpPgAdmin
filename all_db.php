@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -100,11 +101,13 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdropdatabase'], $misc->printVal($a['database'])), "</p>\n";
+					Consequences::printDropDatabase($a['database']);
 					printf('<input type="hidden" name="dropdatabase[]" value="%s" />', htmlspecialchars($a['database']));
 				}
 
 			} else {
 				echo "<p>", sprintf($lang['strconfdropdatabase'], $misc->printVal($_REQUEST['dropdatabase'])), "</p>\n";
+				Consequences::printDropDatabase($_REQUEST['dropdatabase']);
 				echo "<input type=\"hidden\" name=\"dropdatabase\" value=\"", htmlspecialchars($_REQUEST['dropdatabase']), "\" />\n";
 			}
 

@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -146,6 +147,7 @@
 			
 			echo "<p>", sprintf($lang['strconfdropconstraint'], $misc->printVal($_REQUEST['constraint']), 
 				$misc->printVal($_REQUEST['domain'])), "</p>\n";	
+			Consequences::printDropConstraint($_REQUEST['constraint'], $_REQUEST['domain'], true);
 			echo "<form action=\"domains.php\" method=\"post\">\n";
 			echo "<input type=\"hidden\" name=\"action\" value=\"drop_con\" />\n";
 			echo "<input type=\"hidden\" name=\"domain\" value=\"", htmlspecialchars($_REQUEST['domain']), "\" />\n";
@@ -305,6 +307,7 @@
 			$misc->printTitle($lang['strdrop'],'pg.domain.drop');
 			
 			echo "<p>", sprintf($lang['strconfdropdomain'], $misc->printVal($_REQUEST['domain'])), "</p>\n";	
+			Consequences::printDropType($_REQUEST['domain']);
 			echo "<form action=\"domains.php\" method=\"post\">\n";
 			echo "<p><input type=\"checkbox\" id=\"cascade\" name=\"cascade\" /><label for=\"cascade\">{$lang['strcascade']}</label></p>\n";
 			echo "<p><input type=\"hidden\" name=\"action\" value=\"drop\" />\n";

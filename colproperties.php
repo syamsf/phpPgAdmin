@@ -26,7 +26,8 @@
 		global $data, $misc, $_reload_browser;
 		global $lang;
 
-		if (!isset($_REQUEST['stage'])) $_REQUEST['stage'] = 1;
+		// Only the form alters the column, a link shows the form
+		if (!isset($_REQUEST['stage']) || !Misc::isPost()) $_REQUEST['stage'] = 1;
 
 		switch ($_REQUEST['stage']) {
 			case 1:

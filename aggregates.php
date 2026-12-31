@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -183,6 +184,7 @@
 			$misc->printTitle($lang['strdrop'], 'pg.aggregate.drop');
 
 			echo "<p>", sprintf($lang['strconfdropaggregate'], htmlspecialchars($_REQUEST['aggrname'])), "</p>\n";
+			Consequences::printDropAggregate($_REQUEST['aggrname'], $_REQUEST['aggrtype']);
 
 			echo "<form action=\"aggregates.php\" method=\"post\">\n";
 			echo "<p><input type=\"checkbox\" id=\"cascade\" name=\"cascade\" /> <label for=\"cascade\">{$lang['strcascade']}</label></p>\n";

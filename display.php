@@ -16,6 +16,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	include_once('./classes/SqlEditor.php');
 
 	global $conf, $lang;
@@ -315,6 +316,7 @@
 			}
 			elseif ($rs->recordCount() == 1) {
 				echo "<p>{$lang['strconfdeleterow']}</p>\n";
+				Consequences::printDelete($_REQUEST['table'], false);
 
 				$fkinfo = array();
 				echo "<table><tr>";

@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 
@@ -385,6 +386,7 @@
 
             echo "<p>", sprintf($lang['strconfdropcolumn'], $misc->printVal($_REQUEST['column']),
                     $misc->printVal($_REQUEST['table'])), "</p>\n";
+            Consequences::printDropColumn($_REQUEST['table'], $_REQUEST['column']);
 
 
 			echo "<form action=\"tblproperties.php\" method=\"post\">\n";

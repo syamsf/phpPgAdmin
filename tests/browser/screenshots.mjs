@@ -43,7 +43,7 @@ async function go(url) {
 }
 async function sql(query, database = 'ppa_test') {
 	await page.evaluate(async (q, server, database) => {
-		await fetch('sql.php', { method: 'POST', body: new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content,  server, database, query: q }) });
+		await fetch('sql.php', { method: 'POST', body: new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content,  server, database, query: q, ppa_run_unsafe: "1" }) });
 	}, query, SERVER, database);
 }
 async function openTree(...names) {

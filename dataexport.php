@@ -22,8 +22,9 @@
 	// if (!isset($_REQUEST['table']) && !isset($_REQUEST['query']))
 	// What must we do in this case? Maybe redirect to the homepage?
 
-	// If format is set, then perform the export
-	if (isset($_REQUEST['what'])) {
+	// If format is set, then perform the export. Only from the form: a link
+	// with a query in it shows the form, it doesn't run the query.
+	if (isset($_REQUEST['what']) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 		
 		// Include application functions
 		$_no_output = true;

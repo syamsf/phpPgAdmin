@@ -102,10 +102,12 @@ class Client:
         return self.post("redirect.php", data)
 
     def sql(self, query, database=DB):
-        """Runs SQL through the SQL editor (sql.php) and returns the page."""
+        """Runs SQL through the SQL editor (sql.php) and returns the page.
+        The tests mean what they drop: no question first (tests/sqlguard.py has those)."""
         if self.token is None:
             self.get("database.php", server=self.server, database=database, subject="database", action="sql")
-        status, page = self.post("sql.php", {"server": self.server, "database": database, "query": query})
+        status, page = self.post("sql.php", {"server": self.server, "database": database, "query": query,
+                                               "ppa_run_unsafe": "1"})
         return page
 
     def scalar(self, query, database=DB):

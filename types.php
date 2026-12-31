@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -114,6 +115,7 @@
 			$misc->printTitle($lang['strdrop'], 'pg.type.drop');
 
 			echo "<p>", sprintf($lang['strconfdroptype'], $misc->printVal($_REQUEST['type'])), "</p>\n";
+			Consequences::printDropType($_REQUEST['type']);
 
 			echo "<form action=\"types.php\" method=\"post\">\n";
 			echo "<p><input type=\"checkbox\" id=\"cascade\" name=\"cascade\" /> <label for=\"cascade\">{$lang['strcascade']}</label></p>\n";
@@ -695,8 +697,8 @@
 			doCreate();
 			break;
 		case 'drop':
-			if (isset($_POST['cancel'])) doDefault();
-			else doDrop(false);
+			if (Misc::isPost() && isset($_POST['drop'])) doDrop(false);
+			else doDefault();
 			break;
 		case 'confirm_drop':
 			doDrop(true);

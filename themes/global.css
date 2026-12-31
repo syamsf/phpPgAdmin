@@ -2159,3 +2159,8 @@ a.vault-button:focus-visible {
 	background: rgba(128, 128, 128, 0.08);
 }
 /* ---- end import foreign tables ---- */
+/* What a drop or delete takes with it (classes/Consequences.php) */
+.ppa-effects { margin: 0 0 12px; }
+.ppa-effects p { margin: 0 0 4px; }
+.ppa-effects ul { margin: 0; padding-left: 20px; }
+.ppa-effects li { overflow-wrap: anywhere; }

@@ -20,6 +20,8 @@ class DumpCursor {
 	private $rs = null;
 	private $open = true;
 	private $commit;
+	/** The server's message when a FETCH failed, else null */
+	public $error = null;
 
 	/**
 	 * @param $conn ADOdb connection, inside the transaction that declared the cursor
@@ -45,6 +47,7 @@ class DumpCursor {
 			// The error was reported already and the transaction is aborted:
 			// CLOSE would only fail again.
 			$this->open = false;
+			$this->error = (string) $this->conn->ErrorMsg();
 			if ($this->commit) $this->conn->Execute('ROLLBACK');
 		}
 		if (!$rs || $rs->EOF) {

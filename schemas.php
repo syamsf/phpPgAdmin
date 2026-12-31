@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -291,11 +292,13 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo '<p>', sprintf($lang['strconfdropschema'], $misc->printVal($a['nsp'])), "</p>\n";
+					Consequences::printDropSchema($a['nsp']);
 					echo '<input type="hidden" name="nsp[]" value="', htmlspecialchars($a['nsp']), "\" />\n";
 				}
 			}
 			else {
 				echo "<p>", sprintf($lang['strconfdropschema'], $misc->printVal($_REQUEST['nsp'])), "</p>\n";
+				Consequences::printDropSchema($_REQUEST['nsp']);
 				echo "<input type=\"hidden\" name=\"nsp\" value=\"", htmlspecialchars($_REQUEST['nsp']), "\" />\n";
 			}
 
@@ -317,8 +320,8 @@
 						if ($status == 0)
 							$msg.= sprintf('%s: %s<br />', htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strschemadropped']);
 						else {
-							$data->endTransaction();
-							doDefault(sprintf('%s%s: %s<br />', $msg, htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strschemadroppedbad']));
+							$data->rollbackTransaction();
+							doDefault($lang['strmultidropfailed'] . ' ' . sprintf($lang['strmultidropundone'], htmlentities($s, ENT_QUOTES, 'UTF-8')));
 							return;
 						}
 					}

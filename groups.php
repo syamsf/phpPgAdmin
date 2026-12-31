@@ -289,7 +289,8 @@
 
 	switch ($action) {
 		case 'add_member':
-			doAddMember();
+			if (Misc::isPost()) doAddMember();
+			else doProperties();
 			break;
 		case 'drop_member':
 			if (Misc::isPost() && isset($_POST['drop'])) doDropMember(false);

@@ -452,7 +452,7 @@
 	/* ---------------------------------------------------------------- */
 
 	// Confirmation pages that open as a modal without being marked.
-	var DIALOG_ACTIONS = /^(confirm_drop|confirm_drop_[a-z]+|confirm_empty|confdelrow|confdelhistory|confclearhistory|confdelautovac|signal)$/;
+	var DIALOG_ACTIONS = /^(confirm_drop|confirm_drop_[a-z]+|confirm_empty|confdelrow|confdelhistory|confclearhistory|confdelautovac|signal|reset|restart|nextval|reindex)$/;
 	// Buttons that only go back: in a dialog they just close it.
 	var CLOSE_BUTTONS = /^(cancel|no)$/;
 

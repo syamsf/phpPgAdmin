@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 
@@ -94,6 +95,7 @@
 			
 			echo "<p>", sprintf($lang['strconfdroprule'], $misc->printVal($_REQUEST['rule']),
 				$misc->printVal($_REQUEST[$_REQUEST['reltype']])), "</p>\n";
+			Consequences::printDropOnRelation('pg_rewrite', $_REQUEST['rule'], $_REQUEST[$_REQUEST['reltype']]);
 
 			echo "<form action=\"rules.php\" method=\"post\">\n";
 			echo "<input type=\"hidden\" name=\"action\" value=\"drop\" />\n";

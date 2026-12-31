@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 
@@ -607,6 +608,7 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfemptytable'], $misc->printVal($a['table'])), "</p>\n";
+					Consequences::printDelete($a['table'], true);
 					printForeignNote($a['table'], true);
 					printf('<input type="hidden" name="table[]" value="%s" />', htmlspecialchars($a['table']));
 				}
@@ -616,6 +618,7 @@
 				$misc->printTitle($lang['strempty'],'pg.table.empty');
 
 				echo "<p>", sprintf($lang['strconfemptytable'], $misc->printVal($_REQUEST['table'])), "</p>\n";
+				Consequences::printDelete($_REQUEST['table'], true);
 				printForeignNote($_REQUEST['table'], true);
 
 				echo "<form action=\"tables.php\" method=\"post\">\n";
@@ -706,6 +709,7 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdroptable'], $misc->printVal($a['table'])), "</p>\n";
+					Consequences::printDropRelation($a['table']);
 					printForeignNote($a['table'], false);
 					printf('<input type="hidden" name="table[]" value="%s" />', htmlspecialchars($a['table']));
 				}
@@ -715,6 +719,7 @@
 				$misc->printTitle($lang['strdrop'], 'pg.table.drop');
 
 				echo "<p>", sprintf($lang['strconfdroptable'], $misc->printVal($_REQUEST['table'])), "</p>\n";
+				Consequences::printDropRelation($_REQUEST['table']);
 				printForeignNote($_REQUEST['table'], false);
 
 				echo "<form action=\"tables.php\" method=\"post\">\n";
@@ -739,8 +744,8 @@
 						if ($status == 0)
 							$msg.= sprintf('%s: %s<br />', htmlentities($t, ENT_QUOTES, 'UTF-8'), $lang['strtabledropped']);
 						else {
-							$data->endTransaction();
-							doDefault(sprintf('%s%s: %s<br />', $msg, htmlentities($t, ENT_QUOTES, 'UTF-8'), $lang['strtabledroppedbad']));
+							$data->rollbackTransaction();
+							doDefault($lang['strmultidropfailed'] . ' ' . sprintf($lang['strmultidropundone'], htmlentities($t, ENT_QUOTES, 'UTF-8')));
 							return;
 						}
 					}

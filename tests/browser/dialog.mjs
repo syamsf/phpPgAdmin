@@ -44,7 +44,7 @@ const rowLink = (action, id) => `a[href*="action=${action}"][href*="key%5Bid%5D=
 
 async function sql(query) {
 	await page.evaluate(async (q, server) => {
-		const body = new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content,  server, database: 'ppa_test', query: q });
+		const body = new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content,  server, database: 'ppa_test', query: q, ppa_run_unsafe: "1" });
 		await fetch('sql.php', { method: 'POST', body });
 	}, query, SERVER);
 }

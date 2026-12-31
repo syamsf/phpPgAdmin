@@ -91,6 +91,25 @@ kept it alive with PHP 8 fixes, and this repo builds on that. What's added here:
   SSL) and shows the server's own message, and keeps the username. Logging
   in from a link opens the page the link was for.
 
+### Before something is deleted
+
+Confirmations say what goes along with the thing you named:
+
+- Drop lists what goes with it anyway (the partitions of a table) and what only
+  CASCADE takes (views, foreign keys, everything in a schema).
+- Empty and Delete row name the tables that lose rows through `ON DELETE
+  CASCADE`, and those whose link is set to NULL or its default.
+- This comes from PostgreSQL's catalogs, so it is quick and locks nothing. Row
+  counts are estimates. Triggers and rules can do more than the list says.
+  PostgreSQL 9.3 or later.
+- The SQL editor asks before it runs a `DELETE` or `UPDATE` without `WHERE`,
+  `TRUNCATE`, `DROP DATABASE`, `DROP SCHEMA`, or a `DROP`, `ALTER` or `REVOKE`
+  with `CASCADE`. Uploaded scripts run without asking.
+- Downloading a query's result runs the query again, in a read-only
+  transaction, so that it doesn't change anything a second time. A query that
+  writes (also `nextval()`, `SELECT ... FOR UPDATE` or a temporary table) can't
+  be downloaded.
+
 ### Foreign tables
 
 A foreign table shows rows that live in another database. The tree gives them
@@ -522,10 +541,10 @@ set with `VAULT_DB_PATH`). SQLite is only safe on a local disk, so:
 Every form submission (POST) carries a secret token (`ppa_csrf`, or the
 `X-PPA-CSRF` header for scripts) tied to your session, and destructive actions
 need a POST. A POST without the token is answered with HTTP 403, so another
-site can't make your browser drop a table. A few maintenance actions (sequence
-nextval/setval/reset, trigger enable/disable, vacuum/analyze) still run from
-links and rely on the SameSite cookie. The session cookie is `SameSite=Strict`, which also keeps
-it from being sent along with requests started by other sites. Links from
+site can't make your browser drop a table. Opening a link never drops, empties
+or resets anything: it shows a confirmation, and its button does the work. The
+session cookie is `SameSite=Strict`, which also keeps it from being sent along
+with requests started by other sites. Links from
 another site open the app, but you'll land on the login page again.
 
 The login page says why a login failed in plain words. The server's own
@@ -603,6 +622,8 @@ logged a warning, notice, deprecation or fatal error while the tests ran.
   port 8081) and `app_strict` (sso with a proxy list that matches nobody,
   port 8082). On a stack you keep running (`KEEP=1`) it can be run again:
   `python3 tests/vault.py http://127.0.0.1:8080 http://127.0.0.1:8081 http://127.0.0.1:8082 [name-filter]`.
+- `tests/destructive.py` tests what the confirmations say against what then
+  happens, and that no link drops or resets anything.
 - `tests/foreign.py` tests foreign tables and their import, between databases
   of the test server. It also uses `app_schema` (`PPA_PG_DUMP=schema`, port
   8083) and reads the app container's log:

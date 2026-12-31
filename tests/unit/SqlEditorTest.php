@@ -82,6 +82,50 @@ function test_delete_and_truncate_as_other_words_are_fine() {
 	}
 }
 
+function test_unsafe_update_drop_and_cascade() {
+	foreach (array(
+		'UPDATE t SET a = 1',
+		'update "t" set a = (SELECT 1 WHERE true)',
+		'WITH x AS (SELECT 1) UPDATE t SET a = 1 FROM x',
+		'WITH x AS (UPDATE t SET a = 1 RETURNING *) SELECT * FROM x WHERE a = 1',
+		'DROP SCHEMA s',
+		'DROP DATABASE IF EXISTS d',
+		'DROP TABLE "a" CASCADE',
+		'ALTER TABLE t DROP COLUMN c CASCADE',
+		'REVOKE ALL ON t FROM r CASCADE',
+		'DROP OWNED BY r',
+		'CREATE TABLE old AS WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d',
+		'EXPLAIN (ANALYSE) DELETE FROM t',
+		'EXPLAIN ANALYSE DELETE FROM t',
+		'WITH x AS (SELECT 1) MERGE INTO t USING x ON true WHEN NOT MATCHED BY SOURCE THEN DELETE',
+		'MERGE INTO t USING u ON t.id = u.id WHEN NOT MATCHED BY SOURCE THEN DELETE',
+	) as $sql) {
+		assert_same(array($sql), SqlEditor::unsafeStatements($sql), $sql);
+	}
+}
+
+function test_other_updates_drops_and_cascades_are_fine() {
+	foreach (array(
+		'UPDATE t SET a = 1 WHERE id = 2',
+		'UPDATE t SET a = u.a FROM u WHERE u.id = t.id',
+		'SELECT * FROM t FOR UPDATE',
+		'SELECT * FROM t WHERE a IN (1) FOR UPDATE',
+		'INSERT INTO t (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 2',
+		'GRANT UPDATE ON t TO r',
+		'DROP TABLE t',
+		'DROP VIEW schema_view',
+		'ALTER TABLE t ADD FOREIGN KEY (a) REFERENCES p ON UPDATE CASCADE ON DELETE CASCADE',
+		'CREATE EXTENSION e CASCADE',
+		'EXPLAIN UPDATE t SET a = 1',
+		'CREATE OR REPLACE FUNCTION f() RETURNS void BEGIN ATOMIC DELETE FROM t; END',
+		'CREATE RULE r AS ON DELETE TO t DO INSTEAD (UPDATE u SET a = 1; DELETE FROM u)',
+		'MERGE INTO t USING u ON t.id = u.id WHEN MATCHED THEN UPDATE SET a = u.a',
+		'CREATE TRIGGER g BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION f()',
+	) as $sql) {
+		assert_same(array(), SqlEditor::unsafeStatements($sql), $sql);
+	}
+}
+
 function test_long_statement_is_shortened() {
 	$sql = 'DELETE FROM t USING ' . str_repeat('u, ', 100) . 'v';
 	$out = SqlEditor::unsafeStatements($sql);

@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	include_once('./classes/Gui.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
@@ -144,11 +145,13 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdropview'], $misc->printVal($a['view'])), "</p>\n";
+					Consequences::printDropRelation($a['view']);
 					echo '<input type="hidden" name="view[]" value="', htmlspecialchars($a['view']), "\" />\n";
 				}
 			}
 			else {
 				echo "<p>", sprintf($lang['strconfdropview'], $misc->printVal($_REQUEST['view'])), "</p>\n";
+				Consequences::printDropRelation($_REQUEST['view']);
 				echo "<input type=\"hidden\" name=\"view\" value=\"", htmlspecialchars($_REQUEST['view']), "\" />\n";
 			}
 
@@ -170,8 +173,8 @@
 						if ($status == 0)
 							$msg.= sprintf('%s: %s<br />', htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strviewdropped']);
 						else {
-							$data->endTransaction();
-							doDefault(sprintf('%s%s: %s<br />', $msg, htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strviewdroppedbad']));
+							$data->rollbackTransaction();
+							doDefault($lang['strmultidropfailed'] . ' ' . sprintf($lang['strmultidropundone'], htmlentities($s, ENT_QUOTES, 'UTF-8')));
 							return;
 						}
 					}

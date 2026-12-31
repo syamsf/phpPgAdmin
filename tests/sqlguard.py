@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-The SQL editor asks before running a DELETE without WHERE or a TRUNCATE.
+The SQL editor asks before running a DELETE without WHERE, a TRUNCATE
+and other statements that can destroy a lot at once.
 
     python3 tests/sqlguard.py http://127.0.0.1:8080 db:5432:allow ppa ppa [test ...]
 """
@@ -85,6 +86,19 @@ def test_delete_with_where_runs_at_once(c):
     page = run(c, "DELETE FROM %s WHERE id = 1" % TABLE)
     check(not asks(page) and "SQL executed" in page, "a DELETE with WHERE runs without asking")
     check(rows(c) == 2, "one row deleted")
+
+
+@test
+def test_update_schema_and_cascade_ask_first(c):
+    reset(c)
+    check(asks(run(c, "UPDATE %s SET id = 9" % TABLE)), "no question for an UPDATE without WHERE")
+    check(int(c.scalar("SELECT count(*) FROM %s WHERE id = 9" % TABLE)) == 0, "nothing updated before the answer")
+    page = run(c, "UPDATE %s SET id = 9 WHERE id = 1" % TABLE)
+    check(not asks(page) and "SQL executed" in page, "an UPDATE with WHERE runs without asking")
+    for sql in ("DROP SCHEMA no_such", "DROP DATABASE no_such", "DROP TABLE %s CASCADE" % TABLE):
+        check(asks(run(c, sql)), "no question for " + sql)
+    check(rows(c) == 3, "nothing dropped before the answer")
+    check(not asks(run(c, "DROP TABLE %s" % TABLE)), "a plain DROP TABLE runs without asking")
 
 
 @test

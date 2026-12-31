@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -430,12 +431,14 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdropfunction'], $misc->printVal($a['function'])), "</p>\n";
+					Consequences::printDropOid('pg_proc', $a['function_oid']);
 					echo '<input type="hidden" name="function[]" value="', htmlspecialchars($a['function']), "\" />\n";
 					echo "<input type=\"hidden\" name=\"function_oid[]\" value=\"", htmlspecialchars($a['function_oid']), "\" />\n";
 				}
 			}
 			else {
 				echo "<p>", sprintf($lang['strconfdropfunction'], $misc->printVal($_REQUEST['function'])), "</p>\n";
+				Consequences::printDropOid('pg_proc', $_REQUEST['function_oid']);
 				echo "<input type=\"hidden\" name=\"function\" value=\"", htmlspecialchars($_REQUEST['function']), "\" />\n";
 				echo "<input type=\"hidden\" name=\"function_oid\" value=\"", htmlspecialchars($_REQUEST['function_oid']), "\" />\n";
 			}
@@ -458,8 +461,8 @@
 						if ($status == 0)
 							$msg.= sprintf('%s: %s<br />', htmlentities($_POST['function'][$k], ENT_QUOTES, 'UTF-8'), $lang['strfunctiondropped']);
 						else {
-							$data->endTransaction();
-							doDefault(sprintf('%s%s: %s<br />', $msg, htmlentities($_POST['function'][$k], ENT_QUOTES, 'UTF-8'), $lang['strfunctiondroppedbad']));
+							$data->rollbackTransaction();
+							doDefault($lang['strmultidropfailed'] . ' ' . sprintf($lang['strmultidropundone'], htmlentities($_POST['function'][$k], ENT_QUOTES, 'UTF-8')));
 							return;
 						}
 					}

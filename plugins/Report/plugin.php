@@ -642,7 +642,8 @@ class Report extends Plugin {
 		$misc->printHeader($this->lang['strreports']);
 		$misc->printBody();
 		
-		if (isset($_REQUEST['cancel'])) {
+		// Only the form's Drop button drops; a link asks (confirm) or shows the list
+		if (!$confirm && !(Misc::isPost() && isset($_POST['drop']))) {
 			$this->default_action();
 			exit;
 		}

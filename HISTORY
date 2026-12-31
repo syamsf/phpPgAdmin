@@ -73,6 +73,18 @@ Features:
 * The version shown is this fork's release tag plus "-mod", e.g. "v1.2.0-mod".
   Docker release images take it from the git tag; otherwise it's the version
   in libraries/lib.inc.php
+* Confirmations say what else goes: Drop lists partitions and what CASCADE
+  takes, Empty and Delete row name the tables that lose rows through ON DELETE
+  CASCADE, dropping a database shows its size
+* Resetting, restarting or advancing a sequence and reindexing an index ask
+  first; they ran on one click. Opening a link can no longer drop a user or
+  tablespace, alter a column, add a group member or run a query (the download
+  page did). Downloading a query's result runs it read-only
+* Dropping an aggregate works for types like integer
+* The SQL editor also asks before an UPDATE without WHERE, DROP DATABASE, DROP
+  SCHEMA and CASCADE
+* When one of several drops fails, the page says that nothing was dropped. It
+  listed the others as dropped, though they had been kept
 
 Performance:
 * The session is no longer locked for the whole request, so a slow query

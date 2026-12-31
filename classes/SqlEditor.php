@@ -409,10 +409,12 @@
 		}
 
 		/**
-		 * The statements in an SQL string that empty a whole table: a DELETE
-		 * without a WHERE of its own (a WHERE in a subquery doesn't count)
-		 * and TRUNCATE. sql.php asks before running them.
-		 * DELETE counts where a statement can start: first in the statement,
+		 * The statements in an SQL string that can destroy a lot at once: a
+		 * DELETE or UPDATE without a WHERE of its own (a WHERE in a subquery
+		 * doesn't count), TRUNCATE, DROP DATABASE, DROP SCHEMA, DROP OWNED, a
+		 * MERGE that changes the rows without a match in its source, and a
+		 * DROP, ALTER or REVOKE with CASCADE. sql.php asks before running them.
+		 * DELETE and UPDATE count where a statement can start: first in it,
 		 * in parentheses (a WITH query), after a WITH list or after EXPLAIN.
 		 * Words in comments, strings and function bodies are ignored.
 		 * @return array of the statements, whitespace collapsed and cut to
@@ -453,7 +455,7 @@
 			foreach ($statements as $statement) {
 				list($tokens, $end) = $statement;
 				if (!$tokens || $tokens[0][0] != 'w') continue;
-				if (self::emptiesTable($tokens)) {
+				if (self::isDestructive($tokens)) {
 					$text = trim(preg_replace('/\s+/u', ' ', substr($sql, $tokens[0][3], $end - $tokens[0][3])));
 					if (mb_strlen($text, 'UTF-8') > 200) $text = mb_substr($text, 0, 200, 'UTF-8') . "\u{2026}";
 					$found[] = $text;
@@ -462,31 +464,62 @@
 			return $found;
 		}
 
-		/** True if a statement's tokens (see unsafeStatements) TRUNCATE or DELETE without WHERE. */
-		private static function emptiesTable($tokens) {
-			if ($tokens[0][1] == 'TRUNCATE') return true;
+		/** True if a statement's tokens (see unsafeStatements) are one of those listed there. */
+		private static function isDestructive($tokens) {
+			$first = $tokens[0][1];
+			if ($first == 'TRUNCATE') return true;
 
 			$n = count($tokens);
+			if ($first == 'DROP' && $n > 1 && $tokens[1][0] == 'w' && in_array($tokens[1][1], array('DATABASE', 'SCHEMA', 'OWNED'), true))
+				return true;
+			if (in_array($first, array('DROP', 'ALTER', 'REVOKE'), true)) {
+				for ($k = 1; $k < $n; $k++) {
+					// Not a foreign key's ON DELETE CASCADE
+					if ($tokens[$k][0] == 'w' && $tokens[$k][1] == 'CASCADE' && !($k > 1 && $tokens[$k - 1][0] == 'w'
+							&& in_array($tokens[$k - 1][1], array('DELETE', 'UPDATE'), true)
+							&& $tokens[$k - 2][0] == 'w' && $tokens[$k - 2][1] == 'ON'))
+						return true;
+				}
+			}
+
+			// A definition runs nothing yet, nor does a plain EXPLAIN
+			$words = array_column($tokens, 1);
+			if ($first == 'CREATE') {
+				// CREATE TABLE ... AS WITH (DELETE ...) does run
+				$what = array_values(array_diff(array_slice($words, 1, 5), array('OR', 'REPLACE', 'CONSTRAINT', 'EVENT')));
+				if (in_array($what[0] ?? '', array('RULE', 'FUNCTION', 'PROCEDURE', 'TRIGGER', 'POLICY'), true)) return false;
+			}
+			if ($first == 'EXPLAIN' && !in_array('ANALYZE', $words, true) && !in_array('ANALYSE', $words, true)) return false;
+			// MERGE ... WHEN NOT MATCHED BY SOURCE THEN DELETE (or UPDATE)
+			for ($k = 0; $k + 3 < $n; $k++) {
+				if ($words[$k] === 'BY' && $words[$k + 1] === 'SOURCE' && $words[$k + 2] === 'THEN' && in_array($words[$k + 3], array('DELETE', 'UPDATE'), true))
+					return true;
+			}
+
 			for ($k = 0; $k + 1 < $n; $k++) {
-				if ($tokens[$k][0] != 'w' || $tokens[$k][1] != 'DELETE'
-						|| $tokens[$k + 1][0] != 'w' || $tokens[$k + 1][1] != 'FROM')
+				if ($tokens[$k][0] != 'w') continue;
+				$update = $tokens[$k][1] == 'UPDATE';
+				if (!$update && ($tokens[$k][1] != 'DELETE' || $tokens[$k + 1][0] != 'w' || $tokens[$k + 1][1] != 'FROM'))
 					continue;
 				// Only where a statement can start (not a column named delete)
 				$prev = $k > 0 ? $tokens[$k - 1] : null;
-				if ($prev !== null && $prev[0] == 'w' && !in_array($prev[1], array('EXPLAIN', 'ANALYZE', 'VERBOSE'), true))
+				if ($prev !== null && $prev[0] == 'w' && !in_array($prev[1], array('EXPLAIN', 'ANALYZE', 'ANALYSE', 'VERBOSE'), true))
 					continue;
-				// Look for a WHERE at the DELETE's own level, up to the
-				// parenthesis that closes it or the end of the statement.
+				// Look for a WHERE at the statement's own level, up to the
+				// parenthesis that closes it or the end. An UPDATE has a SET
+				// there too, or it is something else.
 				$level = $tokens[$k][2];
 				$where = false;
-				for ($j = $k + 2; $j < $n; $j++) {
+				$set = !$update;
+				for ($j = $k + 1; $j < $n; $j++) {
 					if ($tokens[$j][0] == ')' && $tokens[$j][1] < $level) break;
+					if ($tokens[$j][0] == 'w' && $tokens[$j][1] == 'SET' && $tokens[$j][2] == $level) $set = true;
 					if ($tokens[$j][0] == 'w' && $tokens[$j][1] == 'WHERE' && $tokens[$j][2] == $level) {
 						$where = true;
 						break;
 					}
 				}
-				if (!$where) return true;
+				if ($set && !$where) return true;
 			}
 			return false;
 		}

@@ -339,7 +339,7 @@ def check_data_grid(fetch, check, failures, base, server):
     for sql, expect in (("create SCHEMA grid_ddl_test;", "sql-ok"),
                         ("drop schema grid_ddl_test", "sql-ok"),
                         ("-- note\n(select g from generate_series(1, 100) g)", "qt=")):
-        status, body = fetch(base + "sql.php", dict(db, query=sql, paginate="on", page_size="25"))
+        status, body = fetch(base + "sql.php", dict(db, query=sql, paginate="on", page_size="25", ppa_run_unsafe="1"))
         check("POST sql.php paginate " + sql, status, body)
         if expect not in body or "syntax error" in body:
             failures.append("POST sql.php paginate %r -> expected %r, got %s"
@@ -364,7 +364,7 @@ def check_data_grid(fetch, check, failures, base, server):
     # SQL tab results: Edit and Delete when every column comes from one table
     # that has a key, and the key is in the results once
     def sql_grid(sql, search_path=None):
-        params = dict(db, query=sql, paginate="on", page_size="25")
+        params = dict(db, query=sql, paginate="on", page_size="25", ppa_run_unsafe="1")
         if search_path is not None:
             params["search_path"] = search_path
         status, body = fetch(base + "sql.php", params)

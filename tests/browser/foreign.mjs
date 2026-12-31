@@ -63,7 +63,7 @@ async function login(user, password) {
 }
 async function sql(query) {
 	await page.evaluate(async (q, server, database) => {
-		const body = new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content, server, database, query: q });
+		const body = new URLSearchParams({ ppa_csrf: document.querySelector('meta[name="ppa-csrf"]').content, server, database, query: q, ppa_run_unsafe: "1" });
 		await fetch('sql.php', { method: 'POST', body });
 	}, query, SERVER, DB);
 }

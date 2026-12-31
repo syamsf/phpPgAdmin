@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	include_once('./classes/class.select.php');
 	
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
@@ -73,6 +74,7 @@
 
 			echo "<p>", sprintf($lang['strconfdroptrigger'], $misc->printVal($_REQUEST['trigger']),
 				$misc->printVal($_REQUEST['table'])), "</p>\n";
+			Consequences::printDropOnRelation('pg_trigger', $_REQUEST['trigger'], $_REQUEST['table']);
 
 			echo "<form action=\"triggers.php\" method=\"post\">\n";
 			echo "<input type=\"hidden\" name=\"action\" value=\"drop\" />\n";

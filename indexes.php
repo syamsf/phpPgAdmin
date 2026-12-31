@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	include_once('./classes/class.select.php');
 		
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
@@ -55,8 +56,24 @@
 
 	}
 
-	function doReindex() {
-		global $data, $lang;
+	function doReindex($confirm) {
+		global $data, $misc, $lang;
+
+		if ($confirm) {
+			$misc->printTrail('index');
+			$misc->printTitle($lang['strreindex'], 'pg.reindex');
+			echo "<p>", sprintf($lang['strconfreindextable'], $misc->printVal($_REQUEST['index'])), "</p>\n";
+			echo "<p>", htmlspecialchars($lang['strreindexwarn']), "</p>\n";
+			echo "<form action=\"indexes.php\" method=\"post\">\n";
+			echo "<input type=\"hidden\" name=\"action\" value=\"reindex\" />\n";
+			echo "<input type=\"hidden\" name=\"table\" value=\"", htmlspecialchars($_REQUEST['table']), "\" />\n";
+			echo "<input type=\"hidden\" name=\"index\" value=\"", htmlspecialchars($_REQUEST['index']), "\" />\n";
+			echo $misc->form;
+			echo "<input type=\"submit\" name=\"yes\" value=\"{$lang['strreindex']}\" />\n";
+			echo "<input type=\"submit\" name=\"cancel\" value=\"{$lang['strcancel']}\" />\n";
+			echo "</form>\n";
+			return;
+		}
 
 		$status = $data->reindex('INDEX', $_REQUEST['index']);
 		if ($status == 0)
@@ -215,6 +232,7 @@
 			$misc->printTitle($lang['strdrop'],'pg.index.drop');
 
 			echo "<p>", sprintf($lang['strconfdropindex'], $misc->printVal($_REQUEST['index'])), "</p>\n";
+			Consequences::printDropRelation($_REQUEST['index']);
 
 			echo "<form action=\"indexes.php\" method=\"post\">\n";
 			echo "<input type=\"hidden\" name=\"action\" value=\"drop_index\" />\n";
@@ -405,7 +423,9 @@
 			doClusterIndex(true);
 			break;
 		case 'reindex':
-			doReindex();
+			// A link asks, the form it shows does it
+			if (isset($_POST['cancel'])) doDefault();
+			else doReindex(!Misc::isPost() || !isset($_POST['yes']));
 			break;
 		case 'save_create_index':
 			if (isset($_POST['cancel'])) doDefault();

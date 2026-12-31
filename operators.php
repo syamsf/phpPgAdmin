@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 	
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -96,6 +97,7 @@
 			$misc->printTitle($lang['strdrop'], 'pg.operator.drop');
 			
 			echo "<p>", sprintf($lang['strconfdropoperator'], $misc->printVal($_REQUEST['operator'])), "</p>\n";	
+			Consequences::printDropOid('pg_operator', $_REQUEST['operator_oid']);
 			
 			echo "<form action=\"operators.php\" method=\"post\">\n";
 			echo "<p><input type=\"checkbox\" id=\"cascade\" name=\"cascade\" /> <label for=\"cascade\">{$lang['strcascade']}</label></p>\n";
@@ -227,8 +229,8 @@
 			doCreate();
 			break;
 		case 'drop':
-			if (isset($_POST['cancel'])) doDefault();
-			else doDrop(false);
+			if (Misc::isPost() && isset($_POST['drop'])) doDrop(false);
+			else doDefault();
 			break;
 		case 'confirm_drop':
 			doDrop(true);

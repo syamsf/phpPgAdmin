@@ -2818,6 +2818,17 @@ class Postgres extends ADODB_base {
 		return $this->endTransaction();
 	}
 
+	/**
+	 * A query can open and fail at its first row (a function that writes, in
+	 * a read-only export; a foreign server that is down): no recordset then,
+	 * rather than an empty file.
+	 */
+	private function openedDump($cursor) {
+		if ($cursor->error === null) return $cursor;
+		$this->dumpError = $cursor->error;
+		return false;
+	}
+
 	/** The server's message when dumpRelation() or dumpQuery() failed. */
 	public $dumpError = '';
 
@@ -2847,7 +2858,7 @@ class Postgres extends ADODB_base {
 		}
 
 		include_once('./classes/database/DumpCursor.php');
-		return new DumpCursor($this->conn, 'ppa_dump', 1000, $own);
+		return $this->openedDump(new DumpCursor($this->conn, 'ppa_dump', 1000, $own));
 	}
 
 	/**
@@ -2869,6 +2880,19 @@ class Postgres extends ADODB_base {
 	 * @return A recordset on success, false on failure (the message is in $dumpError)
 	 */
 	function dumpQuery($query) {
+		// Leaving the read-only transaction below would let the rest write
+		include_once('./classes/SqlEditor.php');
+		foreach (SqlEditor::statementHeads($query) as $head) {
+			if (preg_match('/^(BEGIN|START|COMMIT|END|ABORT|ROLLBACK|PREPARE TRANSACTION)\b|^(SET|RESET)\b.*TRANSACTION/', $head)) {
+				$this->dumpError = "Not exported: {$head}";
+				return false;
+			}
+		}
+
+		// An export reads: a DELETE ... RETURNING must not run again for its download
+		$own = $this->beginDumpCursorTransaction();
+		$this->conn->Execute('SET TRANSACTION READ ONLY');
+
 		$single = rtrim($query, " \t\r\n;");
 		if ($this->major_version >= 8.0
 			&& preg_match('/^\s*\(*\s*(select|values|table|with)\b/i', $single)
@@ -2876,7 +2900,6 @@ class Postgres extends ADODB_base {
 		) {
 			// The query may not be allowed in a cursor (e.g. a data-modifying
 			// WITH): try it quietly and fall back to running it directly.
-			$own = $this->beginDumpCursorTransaction();
 			$this->conn->Execute('SAVEPOINT ppa_dump');
 			$raise = $this->conn->raiseErrorFn;
 			$this->conn->raiseErrorFn = false;
@@ -2886,13 +2909,14 @@ class Postgres extends ADODB_base {
 			if ($declared) {
 				$this->conn->Execute('RELEASE SAVEPOINT ppa_dump');
 				include_once('./classes/database/DumpCursor.php');
-				return new DumpCursor($this->conn, 'ppa_dump', 1000, $own);
+				return $this->openedDump(new DumpCursor($this->conn, 'ppa_dump', 1000, $own));
 			}
-			$this->conn->Execute($own ? 'ROLLBACK' : 'ROLLBACK TO SAVEPOINT ppa_dump');
+			$this->conn->Execute('ROLLBACK TO SAVEPOINT ppa_dump');
 		}
 
 		$rs = $this->conn->Execute($query);
 		if (!$rs) $this->dumpError = $this->conn->ErrorMsg();
+		if ($own) $this->conn->Execute('ROLLBACK');
 		return $rs;
 	}
 
@@ -6555,15 +6579,45 @@ class Postgres extends ADODB_base {
 	 * @return 0 success
 	 */
 	function dropAggregate($aggrname, $aggrtype, $cascade) {
+		$oid = $this->getAggregateOid($aggrname, $aggrtype);
+		// None, or several that look the same in the list: don't guess
+		if ($oid === null && $this->major_version >= 9.0) return -1;
+		$args = $oid === null ? -1 : $this->selectField("SELECT pg_catalog.pg_get_function_identity_arguments({$oid}) AS args", 'args');
 		$f_schema = $this->_schema;
 		$this->fieldClean($f_schema);
 		$this->fieldClean($aggrname);
 		$this->fieldClean($aggrtype);
 
-		$sql = "DROP AGGREGATE \"{$f_schema}\".\"{$aggrname}\" (\"{$aggrtype}\")";
+		// The arguments as PostgreSQL writes them: "integer" in quotes is no type
+		if (!is_string($args)) $args = "\"{$aggrtype}\"";
+		elseif ($args === '') $args = '*';
+		$sql = "DROP AGGREGATE \"{$f_schema}\".\"{$aggrname}\" ({$args})";
 		if ($cascade) $sql .= " CASCADE";
 
 		return $this->execute($sql);
+	}
+
+	/**
+	 * The oid of an aggregate in the current schema
+	 * @param $aggrname The name
+	 * @param $aggrtype The first argument's type as the list shows it, '' for none or "any"
+	 * @return The oid as a string; null when there is none, or more than one
+	 */
+	function getAggregateOid($aggrname, $aggrtype) {
+		if ($this->major_version < 9.0) return null;
+		$c_schema = $this->_schema;
+		$this->clean($c_schema);
+		$this->clean($aggrname);
+		$aggrtype = (string) $aggrtype;
+		$this->clean($aggrtype);
+
+		$rs = $this->selectSet("SELECT p.oid FROM pg_catalog.pg_proc p
+			JOIN pg_catalog.pg_aggregate a ON a.aggfnoid = p.oid
+			JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+			WHERE n.nspname = '{$c_schema}' AND p.proname = '{$aggrname}'
+				AND CASE WHEN p.pronargs = 0 OR p.proargtypes[0] = 'pg_catalog.\"any\"'::pg_catalog.regtype THEN ''
+					ELSE pg_catalog.format_type(p.proargtypes[0], NULL) END = '{$aggrtype}'");
+		return is_object($rs) && $rs->recordCount() == 1 ? (string) $rs->fields['oid'] : null;
 	}
 
 	/**

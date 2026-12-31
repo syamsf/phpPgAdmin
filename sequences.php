@@ -8,6 +8,7 @@
 
 	// Include application functions
 	include_once('./libraries/lib.inc.php');
+	include_once('./classes/Consequences.php');
 
 	$action = (isset($_REQUEST['action'])) ? $_REQUEST['action'] : '';
 	if (!isset($msg)) $msg = '';
@@ -311,10 +312,12 @@
 					$a = safeUnserialize(htmlspecialchars_decode($v, ENT_QUOTES));
 					if (!is_array($a)) continue;
 					echo "<p>", sprintf($lang['strconfdropsequence'], $misc->printVal($a['sequence'])), "</p>\n";
+					Consequences::printDropRelation($a['sequence']);
 					printf('<input type="hidden" name="sequence[]" value="%s" />', htmlspecialchars($a['sequence']));
 				}
 			} else {
 				echo "<p>", sprintf($lang['strconfdropsequence'], $misc->printVal($_REQUEST['sequence'])), "</p>\n";
+				Consequences::printDropRelation($_REQUEST['sequence']);
 				echo "<input type=\"hidden\" name=\"sequence\" value=\"", htmlspecialchars($_REQUEST['sequence']), "\" />\n";
 			}
 
@@ -335,8 +338,8 @@
 						if ($status == 0)
 							$msg.= sprintf('%s: %s<br />', htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strsequencedropped']);
 						else {
-							$data->endTransaction();
-							doDefault(sprintf('%s%s: %s<br />', $msg, htmlentities($s, ENT_QUOTES, 'UTF-8'), $lang['strsequencedroppedbad']));
+							$data->rollbackTransaction();
+							doDefault($lang['strmultidropfailed'] . ' ' . sprintf($lang['strmultidropundone'], htmlentities($s, ENT_QUOTES, 'UTF-8')));
 							return;
 						}
 					}
@@ -437,6 +440,51 @@
 				doCreateSequence($lang['strsequencecreatedbad']);
 			}
 		}
+	}
+
+	/**
+	 * The value a sequence gives first after a reset or restart. A reset
+	 * marks the lowest value as used, so the one after it is next.
+	 */
+	function sequenceNextAfter($change, $fields) {
+		global $data, $lang;
+		if ($change === 'restart') return $fields['start_value'] ?? '?';
+		if (!isset($fields['min_value'], $fields['increment_by'])) return '?';
+		// Counting down there is nothing below the lowest value
+		if ($fields['increment_by'] < 0) return $data->phpBool($fields['is_cycled'] ?? 'f') ? (string) $fields['max_value'] : $lang['strresetsequencenone'];
+		return (string) ((int) $fields['min_value'] + (int) $fields['increment_by']);
+	}
+
+	/**
+	 * Asks before a sequence is reset, restarted or advanced
+	 * @param $change 'reset', 'restart' or 'nextval'
+	 */
+	function doConfirmChange($change) {
+		global $data, $misc;
+		global $lang;
+
+		$sequence = $data->getSequence($_REQUEST['sequence']);
+		if (!is_object($sequence) || $sequence->recordCount() == 0) {
+			doProperties();
+			return;
+		}
+		$labels = array('reset' => $lang['strreset'], 'restart' => $lang['strrestart'], 'nextval' => $lang['strnextval']);
+		$now = $sequence->fields['last_value'] ?? '?';
+
+		$misc->printTrail('sequence');
+		$misc->printTitle($labels[$change], 'pg.sequence');
+		if ($change === 'nextval') $text = sprintf($lang['strconfnextval'], $_REQUEST['sequence'], $now);
+		else $text = sprintf($lang['strconfresetsequence'], $_REQUEST['sequence'], $now,
+			sequenceNextAfter($change, $sequence->fields));
+		echo "<p>", htmlspecialchars($text), "</p>\n";
+		if ($change !== 'nextval') echo "<p>", htmlspecialchars($lang['strresetsequencewarn']), "</p>\n";
+		echo "<form action=\"sequences.php\" method=\"post\">\n";
+		echo "<input type=\"hidden\" name=\"action\" value=\"{$change}\" />\n";
+		echo "<input type=\"hidden\" name=\"sequence\" value=\"", htmlspecialchars($_REQUEST['sequence']), "\" />\n";
+		echo $misc->form;
+		echo "<input type=\"submit\" name=\"yes\" value=\"", htmlspecialchars($labels[$change]), "\" />\n";
+		echo "<input type=\"submit\" name=\"cancel\" value=\"{$lang['strcancel']}\" />\n";
+		echo "</form>\n";
 	}
 
 	/**
@@ -696,13 +744,14 @@
 			doDrop(true);
 			break;
 		case 'restart':
-			doRestart();
-			break;
 		case 'reset':
-			doReset();
-			break;
 		case 'nextval':
-			doNextval();
+			// A link asks, the form it shows does it
+			if (isset($_POST['cancel'])) doProperties();
+			elseif (!Misc::isPost() || !isset($_POST['yes'])) doConfirmChange($action);
+			elseif ($action === 'restart') doRestart();
+			elseif ($action === 'reset') doReset();
+			else doNextval();
 			break;
 		case 'setval':
 			if (isset($_POST['setval'])) doSaveSetval();

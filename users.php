@@ -399,8 +399,8 @@
 			doCreate();
 			break;
 		case 'drop':
-			if (isset($_REQUEST['cancel'])) doDefault();
-			else doDrop(false);
+			if (Misc::isPost() && isset($_POST['drop'])) doDrop(false);
+			else doDefault();
 			break;
 		case 'confirm_drop':
 			doDrop(true);

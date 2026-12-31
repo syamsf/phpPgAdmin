@@ -217,7 +217,7 @@ def test_empty_confirmation_warns_about_foreign_children(c):
         check(empty_notes(page) == expected + [empty_note("public.customers")], "multi: %r" % empty_notes(page))
         # Dropping the parent leaves the remote tables alone
         page = page_of(c, "tables.php", action="confirm_drop", table="ft_parent")
-        check("drop the table" in page and "foreign table" not in page, "Drop has a note")
+        check("drop the table" in page and "This removes only the foreign table" not in page, "Drop has a note")
     finally:
         c.sql("DROP TABLE IF EXISTS public.ft_parent CASCADE", database=DB)
         c.sql("DROP TABLE IF EXISTS public.ft_plain_parent CASCADE", database=DB)

@@ -208,7 +208,8 @@
 		exit;
 	}
 
-	/* A DELETE without WHERE or a TRUNCATE empties a whole table: show what
+	/* A DELETE or UPDATE without WHERE, a TRUNCATE, or dropping a schema, a
+	 * database or anything with CASCADE can destroy a lot at once: show what
 	 * would run and ask first. "Run anyway" posts it again with
 	 * ppa_run_unsafe. Its "don't ask again" box is kept by js/app.js for this
 	 * browser tab only (sessionStorage); app.js then adds ppa_run_unsafe to
